@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gridline — Grand Prix 1967</title>
+<meta name="claude:search" content="Gridline is a Formula 1 racing simulator built for the browser, starting with a Lotus 49 at the 1967 British Grand Prix at Silverstone. Drive from the cockpit with a detailed tyre and chassis physics model, synthesised Cosworth V8 sound, crowds, hoardings and period airfield scenery. Practice hot laps or race against AI opponents using keyboard, gamepad or steering wheel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@400;600;700&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--green:#123d27;--green2:#0b2a1a;--cream:#f1e9d2;--ink:#14130f;--red:#c8102e;--gold:#e3b23c}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#0b0f0c;color:var(--cream);font:16px/1.45 "Josefin Sans","Gill Sans","Futura",system-ui,sans-serif;overflow:hidden}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;cursor:pointer}
+.hidden{display:none!important}
+/* ---------- title / race programme */
+#menu{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);background:var(--green);overflow:auto}
+#poster{position:sticky;top:0;height:100vh;overflow:hidden;background:#2b3a2a}
+#poster .hero{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 62%;filter:saturate(.82) contrast(1.06) sepia(.12)}
+#poster .grain{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(11,42,26,.78) 0%,rgba(11,42,26,.25) 26%,rgba(0,0,0,0) 44%,rgba(0,0,0,0) 70%,rgba(8,20,12,.85) 100%),radial-gradient(ellipse at 50% 55%,rgba(0,0,0,0) 55%,rgba(0,0,0,.45) 100%);box-shadow:inset 0 0 0 10px var(--cream),inset 0 0 0 13px var(--ink)}
+#poster .stamp{position:absolute;left:7%;top:6%;right:7%;color:var(--cream)}
+#poster .kick{font:600 clamp(12px,1.25vw,16px)/1.2 "Josefin Sans",sans-serif;letter-spacing:.22em;text-transform:uppercase;color:var(--gold);margin-bottom:6px}
+#poster h1{font:700 clamp(54px,8.5vw,118px)/0.86 "Oswald","Futura",sans-serif;letter-spacing:.03em;margin:0;color:var(--cream);text-transform:uppercase;text-shadow:0 3px 0 rgba(0,0,0,.35),0 0 30px rgba(0,0,0,.25)}
+#poster .caption{position:absolute;left:7%;right:7%;bottom:6%;display:flex;align-items:center;gap:16px;color:var(--cream);font:500 clamp(13px,1.3vw,17px)/1.35 "Josefin Sans",sans-serif;letter-spacing:.04em}
+#poster .caption b{font:600 clamp(18px,2vw,26px)/1.1 "Oswald",sans-serif;letter-spacing:.06em;text-transform:uppercase}
+#poster .caption .no{flex:none;width:clamp(52px,5.5vw,72px);aspect-ratio:1;border-radius:50%;background:var(--cream);color:var(--ink);display:grid;place-items:center;font:700 clamp(30px,3.4vw,44px) "Oswald",sans-serif;box-shadow:0 0 0 4px var(--green2),0 0 0 6px var(--cream)}
+#panel{padding:clamp(20px,4vw,48px);display:flex;flex-direction:column;gap:18px;background:var(--green);max-width:720px}
+#panel h2{font:700 30px/1.05 "Oswald",sans-serif;margin:0;text-transform:uppercase;letter-spacing:.02em}
+#panel .lede{opacity:.85;margin:0;max-width:56ch}
+.label{font-weight:700;font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin:0 0 6px}
+.eras{display:flex;flex-wrap:wrap;gap:6px}
+.era{border:2px solid var(--cream);background:transparent;color:var(--cream);padding:8px 12px;border-radius:2px;min-height:44px}
+.era[aria-pressed=true]{background:var(--cream);color:var(--green2)}
+.era:disabled{opacity:.35;cursor:not-allowed}
+.card{display:grid;grid-template-columns:1fr;gap:10px}
+.card div{background:var(--green2);padding:12px 14px;border-left:4px solid var(--gold)}
+.card b{display:block;font:700 19px/1.15 "Oswald",sans-serif;text-transform:uppercase}
+.card span{opacity:.8;font-size:14px}
+.cars{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.carpick{display:flex;flex-direction:column;text-align:left;padding:0;border:2px solid rgba(241,233,210,.35);background:var(--green2);color:var(--cream);border-radius:3px;overflow:hidden;cursor:pointer;font:inherit;transition:border-color .15s,transform .15s}
+.carpick img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;filter:saturate(.85) brightness(.85)}
+.carpick .t{padding:9px 12px 11px;display:flex;flex-direction:column;gap:2px}
+.carpick b{font:700 19px/1.1 "Oswald",sans-serif;text-transform:uppercase;letter-spacing:.02em}
+.carpick span{font-size:13px;opacity:.8}
+.carpick em{font-style:normal;font-size:13px;color:var(--gold)}
+.carpick:hover{border-color:var(--cream)}
+.carpick[aria-checked=true]{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
+.carpick[aria-checked=true] img{filter:none}
+.carpick:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#poster .hero{transition:opacity .25s}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.go{background:var(--red);color:#fff;border:0;padding:14px 22px;font:700 20px "Oswald",sans-serif;text-transform:uppercase;letter-spacing:.04em;min-height:52px;border-radius:2px}
+.go.alt{background:var(--cream);color:var(--green2)}
+.go:focus-visible,.era:focus-visible,select:focus-visible,.small:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+select,input[type=number]{font:inherit;font-size:16px;background:var(--green2);color:var(--cream);border:1px solid #5d7a63;padding:8px;min-height:44px;border-radius:2px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 14px}
+.opts label{display:flex;flex-direction:column;gap:4px;font-size:14px}
+.opts .chk{flex-direction:row;align-items:center;gap:8px;min-height:44px}
+.opts .chk input{width:20px;height:20px;accent-color:var(--gold)}
+details{background:var(--green2);padding:10px 14px}
+summary{cursor:pointer;font-weight:700;min-height:28px}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px;margin-top:8px}
+.keys kbd{font:600 13px "Josefin Sans";background:var(--cream);color:var(--ink);padding:1px 6px;border-radius:2px;white-space:nowrap}
+.small{background:transparent;border:1px solid var(--cream);color:var(--cream);padding:6px 10px;min-height:36px;border-radius:2px;font-size:14px}
+#learnMsg{font-size:14px;color:var(--gold)}
+#loading{position:fixed;inset:0;background:var(--green);display:grid;place-items:center;z-index:20}
+#loading .bar{width:min(420px,80vw);height:6px;background:#0b2a1a;margin-top:14px}
+#loading .bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .15s}
+/* ---------- HUD */
+#hud{position:fixed;inset:0;pointer-events:none;font-family:"Oswald","Futura",sans-serif}
+#board{position:absolute;right:16px;top:16px;background:#111;color:#f5f3ea;padding:10px 14px 8px;min-width:190px;border:3px solid #2a2a2a;box-shadow:0 4px 18px #0008}
+#board .big{font:700 34px/1 "Oswald";letter-spacing:.02em}
+#board .ln{display:flex;justify-content:space-between;gap:16px;font-size:16px;opacity:.95}
+#board .ln span:first-child{opacity:.65}
+#board .delta.neg{color:#7ddc7d}#board .delta.pos{color:#ff8a7a}
+#inst{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:18px;align-items:flex-end;background:#0009;padding:8px 16px;border-radius:2px}
+#inst .g{font:700 46px/1 "Oswald";min-width:30px;text-align:center}
+#inst .v{font:700 30px/1 "Oswald"}#inst small{font-size:13px;opacity:.7;display:block}
+#rpmbar{width:220px;height:8px;background:#333;margin-top:4px;position:relative}
+#rpmbar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#e3b23c 0 80%,#c8102e 95%)}
+#tyres{display:grid;grid-template-columns:repeat(2,14px);gap:3px}
+#tyres b{width:14px;height:20px;background:#357}
+#msg{position:absolute;left:50%;top:22%;transform:translateX(-50%);font:700 clamp(24px,4vw,44px) "Oswald";text-transform:uppercase;text-shadow:0 2px 10px #000;text-align:center;letter-spacing:.03em}
+#standings{position:absolute;left:16px;top:16px;background:#000a;padding:8px 10px;font:500 15px/1.5 "Oswald";min-width:170px}
+#standings .me{color:var(--gold)}
+#tele{position:absolute;left:16px;bottom:16px;background:#000c}
+#help{position:absolute;left:16px;bottom:16px;font:500 13px "Josefin Sans";opacity:.75;background:#0007;padding:6px 10px}
+#pause{position:fixed;inset:0;background:#0b2a1acc;display:grid;place-items:center;z-index:10}
+#pause .box{background:var(--green);padding:28px;display:flex;flex-direction:column;gap:12px;min-width:280px;border-top:6px solid var(--red)}
+#results{position:fixed;inset:0;background:#0b2a1aee;display:grid;place-items:center;z-index:11}
+#results .box{background:var(--cream);color:var(--ink);padding:28px;min-width:min(460px,92vw)}
+#results table{width:100%;border-collapse:collapse;font-size:16px}
+#results td{padding:4px 6px;border-bottom:1px solid #0002}
+@media(max-width:820px){#menu{grid-template-columns:1fr}#poster{position:relative;height:auto;min-height:42vh}#poster .kick{letter-spacing:.1em;font-size:11px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="menu">
+  <div id="poster" aria-hidden="true">
+    <img class="hero" id="hero" src="__POSTER__" alt="" data-ferrari312="__ASSET_poster-ferrari312.jpg__">
+    <div class="grain"></div>
+    <div class="stamp"><div class="kick">The Grand Prix simulation · 1960 – 2026</div><h1>Gridline</h1></div>
+    <div class="caption"><span class="no" id="posterNo">5</span><div><b>British Grand Prix</b><br>Silverstone · 15 July 1967 · 80 laps</div></div>
+  </div>
+  <div id="panel">
+    <h2>British Grand Prix · Silverstone 1967</h2>
+    <p class="lede" id="lede">The 2.927-mile airfield circuit, flat-out from Woodcote to Copse, with 120,000 people on the banks. A Cosworth V8 behind your shoulders and cross-ply tyres that warn you before they let go.</p>
+    <div><p class="label">Season</p><div class="eras" id="eras"></div></div>
+    <div><p class="label" id="carLabel">Your car</p><div class="cars" id="cars" role="radiogroup" aria-labelledby="carLabel">
+      <button class="carpick" role="radio" aria-checked="true" data-car="lotus49"><img src="__ASSET_thumb-lotus49.jpg__" alt=""><span class="t"><b>Lotus 49</b><span>Cosworth DFV V8 · 408 bhp · 501 kg</span><em>Light and torquey — hits hard at 6,500 rpm</em></span></button>
+      <button class="carpick" role="radio" aria-checked="false" data-car="ferrari312"><img src="__ASSET_thumb-ferrari312.jpg__" alt=""><span class="t"><b>Ferrari 312/67</b><span>Tipo 242 V12 · ~390 bhp · 540 kg</span><em>Screams to 10,800 rpm — softer low down</em></span></button>
+    </div><input type="hidden" id="car" value="lotus49"></div>
+    <div class="card"><div><b>Silverstone GP</b><span>4.711 km · clockwise · 8 corners · lap record ~1:27</span></div></div>
+    <div class="row"><button class="go" id="start">Start engine</button><span id="note" style="font-size:14px;opacity:.75">Best with headphones. Runs entirely in your browser.</span></div>
+    <div class="opts">
+      <label>Session<select id="mode"><option value="practice">Practice — hot laps</option><option value="race">Race — standing start</option></select></label>
+      <label>Opponents<select id="ai"><option>0</option><option>3</option><option selected>7</option><option>10</option></select></label>
+      <label>Race laps<select id="laps"><option>3</option><option selected>5</option><option>10</option><option>80</option></select></label>
+      <label>Graphics<select id="quality"><option value="low">Low</option><option value="med">Medium</option><option value="high" selected>High</option></select></label>
+      <label>Units<select id="units"><option value="mph">mph (period)</option><option value="kmh">km/h</option></select></label>
+      <label>Fuel load (litres)<input id="fuel" type="number" min="10" max="182" value="60"></label>
+      <label class="chk"><input type="checkbox" id="aGears" checked>Automatic gear changes</label>
+      <label class="chk"><input type="checkbox" id="aClutch" checked>Auto clutch</label>
+      <label class="chk"><input type="checkbox" id="aBlip" checked>Auto blip &amp; lift</label>
+      <label>High-speed steering<select id="steerCalm"><option value="0">Direct (no reduction)</option><option value="0.4">Light</option><option value="0.75">Medium (previous)</option><option value="0.9" selected>Strong</option><option value="1">Very strong</option></select></label>
+      <label class="chk"><input type="checkbox" id="aTC" checked>Traction help</label>
+      <label class="chk"><input type="checkbox" id="aDamage" checked>Mechanical damage</label>
+    </div>
+    <details><summary>Controls &amp; wheel setup</summary>
+      <div class="keys">
+        <kbd>W / ↑</kbd><span>Throttle</span><kbd>S / ↓</kbd><span>Brake</span><kbd>A D / ← →</kbd><span>Steer</span>
+        <kbd>E / X</kbd><span>Shift up</span><kbd>Q / Z</kbd><span>Shift down</span><kbd>Space</kbd><span>Clutch</span>
+        <kbd>C or 1–5</kbd><span>Cameras: cockpit, roll-hoop, chase, TV, helicopter</span><kbd>B · , .</kbd><span>Look back · left · right</span>
+        <kbd>I</kbd><span>Starter motor (after a stall)</span><kbd>R</kbd><span>Marshals recover the car</span>
+        <kbd>T</kbd><span>Telemetry</span><kbd>H</kbd><span>HUD</span><kbd>M</kbd><span>Mute</span><kbd>Esc</kbd><span>Pause</span>
+      </div>
+      <p class="label" style="margin-top:12px">Gamepad: left stick, RT/LT, A/RB up, X/LB down. Wheel: press a button below, then move that control.</p>
+      <div class="row"><button class="small" data-learn="steer">Steering</button><button class="small" data-learn="throttle">Throttle</button><button class="small" data-learn="brake">Brake</button><button class="small" data-learn="clutch">Clutch</button><button class="small" data-learn="up">Shift up</button><button class="small" data-learn="down">Shift down</button></div>
+      <label style="font-size:14px;display:flex;gap:8px;align-items:center;margin-top:8px">Wheel rotation used<select id="wheelRange"><option value="1">Full</option><option value="1.5">Quick (×1.5)</option><option value="2">Very quick (×2)</option></select></label>
+      <div id="learnMsg"></div>
+    </details>
+  </div>
+</div>
+<div id="loading" class="hidden"><div style="text-align:center"><div style="font:700 28px Oswald">Building Silverstone…</div><div id="loadTxt" style="opacity:.8;margin-top:6px">Surveying the airfield</div><div class="bar"><i id="loadBar"></i></div></div></div>
+<div id="hud" class="hidden">
+  <div id="board"></div>
+  <div id="standings" class="hidden"></div>
+  <div id="inst"><div><small>GEAR</small><div class="g" id="gear">N</div></div><div><small id="unitL">MPH</small><div class="v" id="spd">0</div><div id="rpmbar"><i id="rpmI"></i></div><small id="rpmT">0 rpm</small></div><div><small>TYRES</small><div id="tyres"><b></b><b></b><b></b><b></b></div></div></div>
+  <div id="msg"></div>
+  <canvas id="tele" width="300" height="190" class="hidden"></canvas>
+  <div id="help">C camera · T telemetry · R recover · N sound · G car setup · Esc pause</div>
+</div>
+<div id="pause" class="hidden"><div class="box"><div style="font:700 28px Oswald;text-transform:uppercase">Paused</div><button class="go" id="resume">Resume</button><button class="go alt" id="pauseTuner">Engine sound tuner</button><button class="go alt" id="pauseMix">Audio levels</button><button class="go alt" id="pauseSetup">Car setup</button><button class="go alt" id="restart">Restart session</button><button class="go alt" id="quit">Back to programme</button></div></div>
+<div id="results" class="hidden"><div class="box"><div style="font:700 28px Oswald;text-transform:uppercase;margin-bottom:10px">Provisional result</div><table id="resTable"></table><div class="row" style="margin-top:16px"><button class="go" id="resAgain">Race again</button><button class="go alt" id="resMenu">Programme</button></div></div></div>
+<script>/*__BUNDLE__*/</script>
+</body>
+</html>

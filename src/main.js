@@ -1,0 +1,461 @@
+// Gridline — game shell: menus, world construction, sessions, game loop, HUD.
+import * as THREE from 'three';
+import { Track } from './sim/track.js';
+import { World } from './sim/world.js';
+import { ERAS, RIVALS, CARS } from './data/eras.js';
+import { buildSky, buildGround, buildHorizon } from './render/environment.js';
+import { buildTrack } from './render/trackmesh.js';
+import { buildStructures } from './render/structures.js';
+import { buildProps } from './render/props.js';
+import { Crowd } from './render/crowd.js';
+import { buildCar, buildCockpit, syncCar, loadCarModel } from './render/carmodel.js';
+import { SkidMarks } from './render/skidmarks.js';
+import { TyreSmoke } from './render/smoke.js';
+import { CameraRig, VIEWS } from './render/cameras.js';
+import { AudioSystem } from './audio/audio.js';
+import { Input } from './ui/input.js';
+import { buildTuner } from './ui/tuner.js';
+import { buildSetup, setupDef } from './ui/setup.js';
+
+const $ = (id) => document.getElementById(id);
+const QUALITY = {
+  low: { pr: 1, shadow: 1024, groundSeg: 170, crowd: 0.45, trees: 450, carLots: 60, mirrors: false, antialias: false },
+  med: { pr: 1.25, shadow: 2048, groundSeg: 210, crowd: 0.7, trees: 900, carLots: 100, mirrors: true, antialias: true },
+  high: { pr: 1.5, shadow: 4096, groundSeg: 260, crowd: 1, trees: 1500, carLots: 150, mirrors: true, antialias: true },
+};
+const PREFS = 'gridline.prefs.v1';
+const loadPrefs = () => { try { return JSON.parse(localStorage.getItem(PREFS)) || {}; } catch { return {}; } };
+const savePrefs = (p) => { try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch {} };
+
+const fmt = (t) => { if (t == null || !isFinite(t)) return '–:––.–'; const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`; };
+const fmtD = (d) => (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(2);
+
+// ------------------------------------------------------------------ menu
+const input = new Input();
+const audio = new AudioSystem();
+const tuner = buildTuner(audio, () => (player ? player.rpm : 0));
+const setup = buildSetup(() => player, (id) => CARS[id]);
+let era = ERAS[0], event = era.events[0];
+const prefs = Object.assign({ car: 'lotus49', mode: 'practice', ai: '7', laps: '5', quality: 'high', units: 'mph', fuel: 60, aClutch: true, aBlip: true, aSteer: true, steerCalm: '0.9', aDamage: true, aTC: true, aGears: true, wheelRange: '1' }, loadPrefs());
+// guess a sensible default for low-power or small screens the first time
+if (loadPrefs().aSteer === false && loadPrefs().steerCalm == null) prefs.steerCalm = '0';   // the old on/off assist was switched off
+if (!loadPrefs().quality && (navigator.hardwareConcurrency || 8) <= 4) prefs.quality = 'med';
+
+function buildMenu() {
+  const eras = $('eras');
+  for (const e of ERAS) {
+    const b = document.createElement('button'); b.className = 'era'; b.textContent = e.label; b.title = e.blurb + (e.available ? '' : ' — coming later');
+    b.setAttribute('aria-pressed', e === era ? 'true' : 'false'); b.disabled = !e.available;
+    eras.appendChild(b);
+  }
+  for (const k of ['car', 'mode', 'ai', 'laps', 'quality', 'units', 'fuel', 'wheelRange', 'steerCalm']) $(k).value = prefs[k];
+  // car picker: cards act as a radio group; choosing one updates the specs, description and poster
+  const CAR_TEXT = {
+    lotus49: { no: '5', spec: 'Cosworth DFV 2,993 cc V8 · 408 bhp · 501 kg · ZF 5-speed', lede: 'A Cosworth V8 behind your shoulders and cross-ply tyres that warn you before they let go.' },
+    ferrari312: { no: '8', spec: 'Tipo 242 2,989 cc 60° V12 · ~390 bhp · 540 kg · Ferrari 5-speed', lede: 'A 60° V12 screaming to 10,800 rpm behind you and cross-ply tyres that warn you before they let go.' },
+  };
+  const hero = $('hero'), heroSrc = { lotus49: hero.src, ferrari312: hero.dataset.ferrari312 }, ledeBase = $('lede').textContent.replace(/A Cosworth V8.*$/, '');
+  const picks = [...document.querySelectorAll('.carpick')];
+  const pickCar = (id, focus) => {
+    if (!CARS[id]) id = 'lotus49';
+    $('car').value = id; prefs.car = id;
+    for (const b of picks) { const on = b.dataset.car === id; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); }
+    const t = CAR_TEXT[id];
+    $('lede').textContent = ledeBase + t.lede; $('posterNo').textContent = t.no;
+    if (heroSrc[id] && hero.src !== heroSrc[id]) hero.src = heroSrc[id];
+  };
+  picks.forEach((b, i) => {
+    b.addEventListener('click', () => { pickCar(b.dataset.car); savePrefs(prefs); });
+    b.addEventListener('keydown', (e) => {
+      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return;
+      e.preventDefault(); pickCar(picks[(i + d + picks.length) % picks.length].dataset.car, true); savePrefs(prefs);
+    });
+  });
+  pickCar(prefs.car);
+  for (const k of ['aClutch', 'aBlip', 'aDamage', 'aTC', 'aGears']) $(k).checked = prefs[k];
+  const sync = () => { $('laps').disabled = $('mode').value !== 'race'; $('start').textContent = $('mode').value === 'race' ? 'Take the grid' : 'Start engine'; };
+  $('mode').addEventListener('change', sync); sync();
+  for (const b of document.querySelectorAll('[data-learn]')) b.addEventListener('click', () => {
+    $('learnMsg').textContent = `Move or press the ${b.dataset.learn} control now…`;
+    input.startLearn(b.dataset.learn, (ok, info) => { $('learnMsg').textContent = ok ? `Mapped ${b.dataset.learn}${info ? ' → ' + info : ''}.` : 'No controller movement detected — connect a wheel or pad and try again.'; });
+    const tick = () => { if (input.learning) { input.poll(0.016, 0, {}); requestAnimationFrame(tick); } }; tick();
+  });
+  $('wheelRange').addEventListener('change', () => { input.map.steerRange = parseFloat($('wheelRange').value); input.save(); });
+  $('start').addEventListener('click', startClicked);
+  $('resume').addEventListener('click', () => setPaused(false));
+  $('pauseTuner').addEventListener('click', () => { setPaused(false); tuner.open('engine'); });
+  $('pauseMix').addEventListener('click', () => { setPaused(false); tuner.open('mix'); });
+  $('pauseSetup').addEventListener('click', () => { setPaused(false); setup.open(); });
+  $('restart').addEventListener('click', () => { setPaused(false); startSession(); });
+  $('quit').addEventListener('click', quitToMenu);
+  $('resAgain').addEventListener('click', () => { $('results').classList.add('hidden'); startSession(); });
+  $('resMenu').addEventListener('click', () => { $('results').classList.add('hidden'); quitToMenu(); });
+}
+function readMenu() {
+  for (const k of ['car', 'mode', 'ai', 'laps', 'quality', 'units', 'wheelRange', 'steerCalm']) prefs[k] = $(k).value;
+  prefs.fuel = Math.max(10, Math.min(182, parseFloat($('fuel').value) || 60));
+  for (const k of ['aClutch', 'aBlip', 'aDamage', 'aTC', 'aGears']) prefs[k] = $(k).checked;
+  savePrefs(prefs);
+}
+
+// ------------------------------------------------------------------ renderer & scene
+let renderer, scene, camera, rig, track, world, built = null, builtQuality = null;
+let skids = null, smoke = null, player = null, playerVis = null, cockpit = null, visuals = [], mirrorRT = null, mirrorCam = null;
+let paused = false, running = false, hudOn = true, teleOn = false, lastT = 0, simTime = 0;
+let msgUntil = 0, finishShown = false, frameMs = 16, propsFx = null, skyFx = null, structures = null, crowd = null;
+const tele = { buf: [], t: 0 };
+
+const progress = async (p, txt) => { $('loadBar').style.width = (p * 100).toFixed(0) + '%'; if (txt) $('loadTxt').textContent = txt; await new Promise(r => setTimeout(r, 0)); };
+
+async function buildWorld(Q) {
+  if (built && builtQuality === prefs.quality) return;
+  if (!renderer) {
+    renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: Q.antialias, powerPreference: 'high-performance' });
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.1, 6000);
+    addEventListener('resize', resize);
+  }
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Q.pr)); resize();
+  scene = new THREE.Scene();
+  await progress(0.05, 'Surveying the airfield');
+  track = track || new Track(event.track);
+  await progress(0.12, 'Painting the sky');
+  skyFx = buildSky(scene, event.track);
+  skyFx.sun.shadow.mapSize.set(Q.shadow, Q.shadow);
+  buildGround(scene, track, Q); buildHorizon(scene);
+  await progress(0.3, 'Laying the tarmac, kerbs and hoardings');
+  const tm = buildTrack(scene, track, Q);
+  await progress(0.5, 'Raising grandstands, pits and the scoreboard');
+  crowd = new Crowd();
+  structures = buildStructures(scene, track, tm, crowd, Q);
+  tm.finishBoards();
+  await progress(0.68, 'Parking the spectators\' cars and planting trees');
+  propsFx = buildProps(scene, track, structures, Q);
+  await progress(0.82, 'Seating 120,000 spectators');
+  crowd.build(scene);
+  await progress(0.9, 'Warming the Cosworth');
+  await loadCarModel(renderer);
+  skids = new SkidMarks(scene); smoke = new TyreSmoke(scene);
+  rig = new CameraRig(camera, track);
+  if (Q.mirrors) {
+    mirrorRT = new THREE.WebGLRenderTarget(256, 128);
+    mirrorRT.texture.repeat.set(-1, 1); mirrorRT.texture.offset.set(1, 0); // a mirror shows the world reversed
+    mirrorCam = new THREE.PerspectiveCamera(30, 2, 0.5, 900);
+  } else { mirrorRT = null; mirrorCam = null; }
+  built = true; builtQuality = prefs.quality;
+  // compile shaders up front to avoid hitches on first view
+  renderer.compile(scene, camera);
+}
+function resize() { if (!renderer) return; renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+
+// ------------------------------------------------------------------ sessions
+async function startClicked() {
+  readMenu();
+  // audio must start inside the click gesture
+  if (!audio.ready) { try { await audio.start(); } catch (e) { console.warn('audio failed', e); } } else audio.resume();
+  $('menu').classList.add('hidden'); $('loading').classList.remove('hidden');
+  try { await buildWorld(QUALITY[prefs.quality]); }
+  catch (e) { console.error(e); $('loadTxt').textContent = 'Something went wrong building the circuit: ' + e.message; return; }
+  await progress(1, 'Ready');
+  $('loading').classList.add('hidden');
+  startSession();
+}
+
+function clearCars() {
+  for (const v of visuals) scene.remove(v.root); // geometry is shared between cars and sessions
+  visuals = [];
+  if (audio.ready) { for (const v of audio.voices.values()) { try { v.node.disconnect(); v.g.disconnect(); if (v.rec) { v.rec.stop(); v.rec.disconnect(); } } catch {} } audio.voices.clear(); }
+}
+
+function startSession() {
+  setup.close();
+  clearCars(); if (skids) skids.clear(); if (smoke) smoke.clear();
+  const race = prefs.mode === 'race', nAI = parseInt(prefs.ai, 10);
+  world = new World(track, { mode: prefs.mode, laps: parseInt(prefs.laps, 10) });
+  const def = setupDef(CARS[prefs.car] || event.car), L = track.length, rivalDef = (r) => CARS[r.car] || event.car;
+  audio.setTuneCar(def);
+  const assists = { autoClutch: prefs.aClutch, autoBlip: prefs.aBlip };
+  const mkAI = (i) => ({ skill: 0.95 + 0.045 * ((i * 7919) % 10) / 10, trim: event.aiTrim, lineBias: ((i * 37) % 9 - 4) * 0.18, aggression: 0.4 + ((i * 13) % 5) * 0.1 });
+  if (race) {
+    // 1967 grid: 4-3-4 rows. Player starts mid-grid.
+    const total = nAI + 1, slots = [];
+    for (let i = 0; i < total; i++) slots.push(track.gridSlot(i));
+    const pslot = Math.min(slots.length - 1, Math.floor(total * 0.55));
+    let ai = 0;
+    for (let i = 0; i < total; i++) {
+      if (i === pslot) { player = world.addCar(def, { name: 'You', fuel: prefs.fuel, assists, damage: prefs.aDamage }); player.place(slots[i].s, slots[i].t, 0); player.livery = def.livery; }
+      else { const r = RIVALS[ai % RIVALS.length], rd = rivalDef(r); const c = world.addCar(rd, { name: r.name, fuel: 60, ai: mkAI(ai), damage: false }); c.place(slots[i].s, slots[i].t, 0); c.livery = Object.assign({}, rd.livery, r.livery); ai++; }
+    }
+    world.raceState = 'countdown'; world.raceClock = 9;
+    for (const c of world.cars) { c.gear = 2; c.targetGear = 2; }
+  } else {
+    player = world.addCar(def, { name: 'You', fuel: prefs.fuel, assists, damage: prefs.aDamage });
+    // leave the pits area at the end of the start straight
+    player.place(L - 160, -3, 0); player.livery = def.livery; player.gear = 2; player.targetGear = 2;
+    for (let i = 0; i < nAI; i++) {
+      const r = RIVALS[i % RIVALS.length];
+      const rd = rivalDef(r), c = world.addCar(rd, { name: r.name, fuel: 40, ai: mkAI(i), damage: false });
+      c.place((L * (i + 1) / (nAI + 1) + 300) % L, 0, 45); c.livery = Object.assign({}, rd.livery, r.livery);
+    }
+  }
+  player.assists.autoClutch = prefs.aClutch; player.assists.autoBlip = prefs.aBlip;
+  // visuals
+  for (const c of world.cars) {
+    const vis = buildCar(c, c.livery, { lod: c === player ? 0 : 1 });
+    vis.car = c; scene.add(vis.root); visuals.push(vis);
+    if (c === player) playerVis = vis;
+    if (audio.ready) audio.addEngine(c, c === player);
+  }
+  cockpit = buildCockpit(player, playerVis);
+  if (mirrorRT) for (const m of playerVis.mirrors) { m.material.map = mirrorRT.texture; m.material.color.set(0xffffff); m.material.needsUpdate = true; }
+  rig.setView(rig.view || 'cockpit');
+  $('standings').classList.toggle('hidden', world.cars.length < 2);
+  $('hud').classList.toggle('hidden', !hudOn);
+  finishShown = false; simTime = 0; tele.buf = [];
+  if (race) message('Formation complete — engines running', 3); else message(event.name + ' · Practice', 3);
+  if (audio.ready) audio.announce();
+  running = true; paused = false;
+  lastT = performance.now();
+  if (!loopOn) { loopOn = true; requestAnimationFrame(loop); }
+}
+
+function quitToMenu() {
+  tuner.close(); setup.close(); running = false; clearCars(); world = null; $('hud').classList.add('hidden'); $('pause').classList.add('hidden');
+  $('menu').classList.remove('hidden'); if (audio.ready) audio.suspend();
+}
+function setPaused(p) {
+  paused = p; $('pause').classList.toggle('hidden', !p);
+  if (audio.ready) p ? audio.suspend() : audio.resume();
+  lastT = performance.now();
+}
+function message(txt, dur) { $('msg').textContent = txt; msgUntil = simTime + dur; }
+
+// ------------------------------------------------------------------ controls
+function handleEvents() {
+  for (const e of input.take()) {
+    if (e === 'pause') { if (running) setPaused(!paused); continue; }
+    if (paused || !running) continue;
+    if (e === 'up') player.shiftUp();
+    else if (e === 'down') player.shiftDown();
+    else if (e === 'camera') rig.next();
+    else if (e.startsWith('cam')) rig.setView(VIEWS[parseInt(e.slice(3), 10) - 1]);
+    else if (e === 'reset') recoverPlayer();
+    else if (e === 'hud') { hudOn = !hudOn; $('hud').classList.toggle('hidden', !hudOn); }
+    else if (e === 'telemetry') { teleOn = !teleOn; $('tele').classList.toggle('hidden', !teleOn); $('help').classList.toggle('hidden', teleOn); }
+    else if (e === 'tuner') tuner.toggle();
+    else if (e === 'setup') setup.toggle();
+    else if (e === 'mute') { audio.setMuted(!audio.muted); message(audio.muted ? 'Sound off' : 'Sound on', 1.2); }
+    else if (e === 'units') { prefs.units = prefs.units === 'mph' ? 'kmh' : 'mph'; savePrefs(prefs); }
+    else if (e === 'mirrors') { if (mirrorRT) { mirrorRT._off = !mirrorRT._off; } }
+  }
+}
+function recoverPlayer() {
+  // marshals push the car back to the edge of the road, pointing the right way, engine running
+  const loc = track.locate(player.pos.x, player.pos.z, -1, {}); // global search, whatever state the car is in
+  const s = loc.s, t = Math.max(-track.half + 2.5, Math.min(track.half - 2.5, loc.t));
+  player.place(s, t, 0); player.engine.running = true; player.gear = 2; player.targetGear = 2;
+  player.ctrl.throttle = 0; player.ctrl.brake = 0; tcK = 0.4; autoShiftT = 0; lastAutoDir = 0;
+  message('Marshals recover the car', 2);
+}
+
+// ------------------------------------------------------------------ HUD
+const boardEl = $('board'), standEl = $('standings');
+let hudAcc = 0, tcK = 1, autoShiftT = 0, lastAutoDir = 0, flipT = 0;
+function updateHUD(dt) {
+  hudAcc += dt;
+  const c = player, T = c.timing;
+  const kmh = prefs.units === 'kmh';
+  $('spd').textContent = Math.round(c.speed * (kmh ? 3.6 : 2.23694));
+  $('unitL').textContent = kmh ? 'KM/H' : 'MPH';
+  $('gear').textContent = c.shiftT > 0 ? '–' : c.gearLabel();
+  const rpm = c.rpm; $('rpmI').style.width = Math.min(100, rpm / 105).toFixed(1) + '%';
+  $('rpmT').textContent = (Math.round(rpm / 100) * 100) + ' rpm';
+  if (simTime > msgUntil) {
+    if (world.raceState === 'countdown') {
+      const r = world.raceClock;
+      $('msg').textContent = r > 4 ? 'Hold it at 8,000 rpm…' : r > 1.2 ? 'Union flag raised' : 'Flag poised…';
+    } else if (!c.engine.running) $('msg').textContent = 'Stalled — hold I for the starter';
+    else $('msg').textContent = '';
+  }
+  if (hudAcc < 0.1) return; hudAcc = 0;
+  const wh = c.wheels; const tyreEls = $('tyres').children;
+  const order = [0, 1, 2, 3];
+  for (let i = 0; i < 4; i++) {
+    const tt = wh[order[i]].st.tTread, x = Math.max(0, Math.min(1, (tt - 30) / 90));
+    tyreEls[i].style.background = `hsl(${(220 - 220 * x).toFixed(0)} 65% ${(38 + 12 * Math.sin(x * 3.14)).toFixed(0)}%)`;
+    tyreEls[i].title = tt.toFixed(0) + '°C';
+  }
+  const now = world.time, race = world.mode === 'race';
+  const cur = T.lapStart != null && world.raceState === 'running' ? now - T.lapStart : null;
+  const lines = [];
+  if (race) {
+    const st = world.standings(), pos = st.indexOf(c) + 1;
+    lines.push(`<div class="big">P${pos} <span style="font-size:20px;opacity:.7">/ ${st.length}</span></div>`);
+    lines.push(`<div class="ln"><span>LAP</span><span>${Math.max(1, Math.min(T.lap, world.raceLaps))} / ${world.raceLaps}</span></div>`);
+    const ahead = st[pos - 2];
+    if (ahead) { const gap = (ahead.timing.totalDist - T.totalDist) / Math.max(20, c.speed); lines.push(`<div class="ln"><span>GAP</span><span>${gap.toFixed(1)}s</span></div>`); }
+  } else lines.push(`<div class="big">${cur != null && T.lap > 0 ? fmt(cur) : 'OUT LAP'}</div>`);
+  lines.push(`<div class="ln"><span>LAST</span><span>${fmt(T.last)}</span></div>`);
+  lines.push(`<div class="ln"><span>BEST</span><span>${fmt(T.best)}</span></div>`);
+  if (T.best && cur != null && T.lap > 0 && T.bestTrace) {
+    const ref = T.bestTrace[Math.floor(c.s / 20)];
+    if (ref != null) { const d = cur - ref; lines.push(`<div class="ln"><span>Δ BEST</span><span class="delta ${d < 0 ? 'neg' : 'pos'}">${fmtD(d)}</span></div>`); }
+  }
+  lines.push(`<div class="ln"><span>FUEL</span><span>${(c.fuelL / 4.546).toFixed(1)} gal</span></div>`);
+  lines.push(`<div class="ln"><span>FPS</span><span style="color:${fps >= 55 ? '#8fd18b' : fps >= 30 ? '#e3b23c' : '#e2574c'}">${Math.round(fps)}</span></div>`);
+  if (c.mech.engineHealth < 0.98) lines.push(`<div class="ln"><span>ENGINE</span><span style="color:#ff8a7a">${(c.mech.engineHealth * 100).toFixed(0)}%</span></div>`);
+  boardEl.innerHTML = lines.join('');
+  if (world.cars.length > 1) {
+    const st = world.standings();
+    standEl.innerHTML = st.slice(0, 12).map((x, i) => `<div class="${x === c ? 'me' : ''}">${i + 1}. ${x.name}${x.timing.best && !race ? ' · ' + fmt(x.timing.best) : ''}</div>`).join('');
+  }
+}
+
+// lap trace for the live delta: time at every 20 m
+function traceLap() {
+  const c = player, T = c.timing;
+  if (T.lapStart == null) return;
+  const i = Math.floor(c.s / 20);
+  if (!T.curTrace || T.curLap !== T.lap) {
+    if (T.curTrace && T.last != null && T.last === T.best && T.curLap === T.lap - 1) T.bestTrace = T.curTrace;
+    T.curTrace = []; T.curLap = T.lap;
+  }
+  if (T.curTrace[i] == null) T.curTrace[i] = world.time - T.lapStart;
+}
+
+function drawTelemetry(dt) {
+  tele.t += dt; if (tele.t < 1 / 30) return; tele.t = 0;
+  const c = player;
+  tele.buf.push([c.ctrl.throttle, c.ctrl.brake, c.ctrl.steer, c.rpm / ((c.def.engine.redline || 9500) + 1000), Math.min(1, c.speed / 85), c.accBody.z / 9.81 / 1.6]);
+  if (tele.buf.length > 300) tele.buf.shift();
+  const cv = $('tele'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H); g.font = '12px Oswald, sans-serif';
+  const series = [[0, '#6c6', 'THR', 0, 1], [1, '#e55', 'BRK', 0, 1], [3, '#eb4', 'RPM', 0, 1], [4, '#7bf', 'SPD', 0, 1]];
+  for (const [k, col, lab] of series) { g.strokeStyle = col; g.beginPath(); tele.buf.forEach((v, i) => { const x = i, y = H - 70 - v[k] * 100; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); }
+  // tyre slip / load readout
+  g.fillStyle = '#ddd'; g.fillText('THR  BRK  RPM  SPD', 6, 14);
+  c.wheels.forEach((w, i) => {
+    const x = 8 + (i % 2) * 150, y = H - 52 + Math.floor(i / 2) * 26;
+    g.fillStyle = '#aaa'; g.fillText(`${['FL', 'FR', 'RL', 'RR'][i]} ${(w.Fz / 1000).toFixed(2)}kN  sa ${(Math.atan(w.st.tanA) * 57.3).toFixed(1)}°  sr ${(w.st.kappa * 100).toFixed(0)}%  ${w.st.tTread.toFixed(0)}°`, x, y);
+  });
+  const ay = c.accBody.z / 9.81, ax = c.accBody.x / 9.81;
+  g.strokeStyle = '#555'; g.beginPath(); g.arc(W - 30, 30, 22, 0, 7); g.stroke();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(W - 30 + ay * 14, 30 - ax * 14, 3, 0, 7); g.fill();
+  g.fillText(`${Math.hypot(ax, ay).toFixed(2)} g`, W - 58, 66);
+}
+
+function showResults() {
+  const st = world.standings();
+  const winner = st[0];
+  $('resTable').innerHTML = '<tr><td><b>Pos</b></td><td><b>Driver</b></td><td><b>Laps</b></td><td><b>Time / gap</b></td><td><b>Best</b></td></tr>' + st.map((c, i) => {
+    const T = c.timing, total = T.laps.reduce((a, b) => a + b, 0);
+    const wt = winner.timing.laps.reduce((a, b) => a + b, 0);
+    const gap = i === 0 ? fmt(total) : T.finished && T.laps.length === winner.timing.laps.length ? '+' + (total - wt).toFixed(1) + 's' : `${T.laps.length} laps`;
+    return `<tr${c === player ? ' style="background:#e3b23c55"' : ''}><td>${i + 1}</td><td>${c.name}</td><td>${T.laps.length}</td><td>${gap}</td><td>${fmt(T.best)}</td></tr>`;
+  }).join('');
+  $('results').classList.remove('hidden');
+}
+
+// ------------------------------------------------------------------ loop
+let loopOn = false, fps = 0, fpsN = 0, fpsT0 = 0;
+const photo = { freeze: false, cam: null }; // staging hook for stills (menu artwork)
+const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3();
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (!running) { lastT = now; return; }
+  const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  // frames per second, counted over half-second windows
+  fpsN++; if (now - fpsT0 >= 500) { fps = fpsN * 1000 / (now - fpsT0); fpsN = 0; fpsT0 = now; }
+  frameMs += ((dt * 1000) - frameMs) * 0.05;
+  handleEvents();
+  if (paused) return;
+  simTime += dt;
+  // controls
+  const ip = input.poll(dt, player.speed, { steerCalm: parseFloat(prefs.steerCalm) || 0 });
+  const ctl = player.ctrl;
+  ctl.steer = ip.steer; ctl.throttle = ip.throttle; ctl.brake = ip.brake; ctl.clutch = ip.clutch; ctl.starter = ip.starter;
+  // automatic gearbox: the driver still lifts & the auto-blip matches revs; picks gears from road speed
+  if (prefs.aGears && world.raceState === 'running') {
+    autoShiftT += dt;
+    const c = player, g = c.targetGear, max = c.def.gearbox.ratios.length - 1, v = Math.max(0, c.vfw || c.speed);
+    const rpmIn = (gg) => v / c.wheels[2].R * c.gearRatio(gg) * 60 / (2 * Math.PI);
+    if (c.shiftT <= 0 && autoShiftT > 0.35 && c.engine.running) {
+      // Hysteresis: upshift needs the road speed itself near the limit (not just wheelspin revs);
+      // a downshift must land the lower gear well under the upshift point (≤8,600 rpm), and for
+      // a second after an upshift only braking can trigger one. No flicking between gears.
+      const sinceUp = autoShiftT + (lastAutoDir > 0 ? 0 : 99), RL = c.def.engine.redline || 9500, k = RL / 9500;
+      if (g === 1 && ip.throttle > 0.1 && !ip.brake) { c.shiftUp(); autoShiftT = 0; lastAutoDir = 1; }
+      else if (g >= 2 && g < max && c.rpm > RL && rpmIn(g) > 9100 * k) { c.shiftUp(); autoShiftT = 0; lastAutoDir = 1; }
+      else if (g > 2 && rpmIn(g - 1) < 8600 * k && rpmIn(g) < (ip.throttle > 0.5 ? 6300 : 7300) * k && (ip.brake > 0.05 || sinceUp > 1.0)) { c.shiftDown(); autoShiftT = 0; lastAutoDir = -1; }
+    }
+  }
+  // traction help: a driver's right foot easing off when the rears light up (keyboard players need it)
+  if (prefs.aTC) {
+    const W = player.wheels, v = player.speed;
+    let slip = 0; for (const w of [W[2], W[3]]) slip = Math.max(slip, v > 8 ? w.st.kappa : w.st.vsx / 8);
+    const a = Math.max(Math.abs(W[2].st.tanA), Math.abs(W[3].st.tanA));
+    const err = 0.10 - slip - Math.max(0, a - 0.09) * 1.5;
+    tcK = Math.max(0.12, Math.min(1, tcK + dt * (err > 0 ? Math.min(2.5, err * 25) : err * 30)));
+    ctl.throttle = Math.min(ctl.throttle, tcK);
+  }
+  // standing start: hold the car on the brake-free clutch until the flag drops
+  if (world.raceState === 'countdown') {
+    if (player.assists.autoClutch) ctl.clutch = 1;
+    ctl.brake = Math.max(ctl.brake, 0.3);
+    if (prefs.aTC && player.rpm > 8000) ctl.throttle = Math.min(ctl.throttle, 0.05); // assisted: hold the revs for the drop
+  }
+  if (!photo.freeze) { world.advance(dt); if (skids) skids.update(world.cars); if (smoke) smoke.update(dt, world.cars, camera, renderer); }
+  // events
+  for (const ev of world.events) {
+    if (ev.type === 'start') { message('GO!', 1.5); if (audio.ready) audio.announce(); }
+    else if (ev.type === 'best' && ev.car === player) message('Best lap ' + fmt(ev.time), 3);
+    else if (ev.type === 'lap' && ev.car === player && world.mode === 'race' && player.timing.lap === world.raceLaps) message('Last lap', 2);
+    else if (ev.type === 'finish' && ev.car === player) { message('Chequered flag!', 4); }
+  }
+  world.events.length = 0;
+  traceLap();
+  // marshals: a car left upside down, on its side or tumbling is recovered automatically
+  {
+    const q = player.q, upY = 1 - 2 * (q.x * q.x + q.z * q.z), wm = Math.hypot(player.w.x, player.w.y, player.w.z);
+    flipT = (upY < 0.3 || wm > 7) ? flipT + dt : 0;
+    if (flipT > 2.5) { flipT = 0; recoverPlayer(); }
+  }
+  if (world.mode === 'race' && player.timing.finished && !finishShown && (world.finishOrder.length === world.cars.length || simTime > msgUntil + 6)) { finishShown = true; showResults(); }
+  // visuals
+  for (const v of visuals) syncCar(v, v.car, dt);
+  const cockpitView = rig.view === 'cockpit' || rig.view === 'hoop';
+  cockpit.group.visible = rig.view === 'cockpit';
+  playerVis.helmet.visible = rig.view !== 'cockpit';
+  cockpit.update(player, dt);
+  rig.update(dt, player, playerVis, ip);
+  if (photo.cam) { photo.cam(camera); camera.updateProjectionMatrix(); }
+  // shadows & sky follow the action
+  tmpV.set(player.pos.x, player.pos.y, player.pos.z);
+  skyFx.update(simTime, rig.view === 'tv' || rig.view === 'heli' ? tmpV : tmpV);
+  propsFx && propsFx.update(simTime);
+  // nearest rival for the crowd's head-turning
+  let near = null, nd = 1e9; for (const c of world.cars) if (c !== player) { const d = (c.pos.x - player.pos.x) ** 2 + (c.pos.z - player.pos.z) ** 2; if (d < nd) { nd = d; near = c; } }
+  crowd.update(simTime, camera.position, tmpV, near ? tmpV2.set(near.pos.x, near.pos.y, near.pos.z) : tmpV);
+  // mirrors: one rear-facing render shared by both glasses
+  if (mirrorRT && !mirrorRT._off && cockpitView && (Math.floor(simTime * 60) & 1)) {
+    const q = playerVis.root.quaternion;
+    mirrorCam.position.set(0.3, 0.5, 0).applyQuaternion(q).add(playerVis.root.position);
+    mirrorCam.quaternion.copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2));
+    mirrorCam.updateMatrixWorld();
+    cockpit.group.visible = false; const hv = playerVis.helmet.visible; playerVis.helmet.visible = false;
+    const sm = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(mirrorRT); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null);
+    renderer.shadowMap.autoUpdate = sm; cockpit.group.visible = rig.view === 'cockpit'; playerVis.helmet.visible = hv;
+  }
+  renderer.render(scene, camera);
+  if (audio.ready) audio.update(dt, camera, rig.vel, player, rig.view, world, crowd.zones, structures.pa);
+  tuner.update();
+  if (hudOn) updateHUD(dt);
+  if (teleOn) drawTelemetry(dt);
+}
+
+buildMenu();
+// expose for debugging / automated checks
+window.__gridline = { get world() { return world; }, get player() { return player; }, get rig() { return rig; }, get frameMs() { return frameMs; }, get renderer() { return renderer; }, get scene() { return scene; }, get audioWorklet() { return audio.worklet; }, get audio() { return audio; }, photo, get visuals() { return visuals; } };
