@@ -343,7 +343,7 @@ export class Car {
       new V3(this.a, -0.05, -0.82), new V3(this.a, -0.05, 0.82), new V3(-this.b, -0.05, -0.92), new V3(-this.b, -0.05, 0.92),
     ];
     const tr = this.track;
-    let imp = 0;
+    let imp = 0, wallV = -1, wallKind = null;   // wallV: hardest approach speed into a barrier this step (-1: no contact)
     // Broad phase (same results, less work): sitting on all four tyres on open ground, the ground under the hull is
     // the plane through the tyre contacts to within a few cm (crown, ripples). A hull point more than 10 cm above
     // that plane, with no bale wall within reach, can't touch anything, so it skips the track lookups. Near the
@@ -378,6 +378,7 @@ export class Car {
         const pen = Math.min(0.3, 0.25 - u), i = s.idx, bnx = tr.rx[i] * side, bnz = tr.rz[i] * side;
         _b.crossVectors(_wW, _a).add(this.vel);
         let vn = _b.x * bnx + _b.z * bnz;
+        if (-vn > wallV) { wallV = Math.max(0, -vn); wallKind = b.fence ? 'fence' : 'bale'; }
         if (vn < 0) {
           // the hardest arrival into a bale wall this frame (read and cleared by render/bales.js; no effect here)
           if (!b.fence && -vn > (this.baleEvt ? this.baleEvt.v : 0.8)) {
@@ -398,7 +399,7 @@ export class Car {
           const j = -1.05 * vn / k;
           this.vel.x += bnx * j / m; this.vel.z += bnz * j / m;
           this.w.x += AM * _f.x * j; this.w.y += AM * _f.y * j; this.w.z += AM * _f.z * j;
-          this.q.rotate(this.w, _wW); vn = 0; imp += j;
+          this.q.rotate(this.w, _wW); vn = 0;
         }
         // positional correction so a deep, fast arrival never leaves the car inside the straw
         if (pen > 0.05) { this.pos.x += bnx * (pen - 0.05) * 0.2; this.pos.z += bnz * (pen - 0.05) * 0.2; }
@@ -408,7 +409,7 @@ export class Car {
         const ff = Math.min(0.7 * fn, 5000 * tl);
         _c.set(bnx * fn - tx / tl * ff, -ty / tl * ff, bnz * fn - tz / tl * ff);
         F.add(_c); _d.crossVectors(_a, _c); T.add(_d);
-        imp += fn * dt; this.baleHit = (this.baleHit || 0) + fn * dt;
+
       }
       // buildings (pit counter, garages): horizontal contact on the nearest face. The outer 0.3 m of brickwork
       // crumbles (the force it can take is limited, so it soaks up some of the hit); past that it is solid.
@@ -419,6 +420,7 @@ export class Car {
         const bnx = m === d0 ? -fx : m === d1 ? fx : m === e0 ? -tr.rx[i] : tr.rx[i], bnz = m === d0 ? -fz : m === d1 ? fz : m === e0 ? -tr.rz[i] : tr.rz[i];
         _b.crossVectors(_wW, _a).add(this.vel);
         const vn = _b.x * bnx + _b.z * bnz;
+        if (-vn > wallV) { wallV = Math.max(0, -vn); wallKind = 'brick'; }
         if (vn < 0) {
           if (-vn > (this.wallEvt ? this.wallEvt.v : 3)) { const e = this.wallEvt || (this.wallEvt = {}); e.v = -vn; e.nx = bnx; e.nz = bnz; e.vx = this.vel.x; e.vz = this.vel.z; e.x = x; e.y = y; e.z = z; }
           const I = this.def.inertia, mm = this.totalMass * 0.88, AM = 0.35;
@@ -430,7 +432,7 @@ export class Car {
           if (m < 0.3) j = Math.min(j, 220000 * dt);   // crumbling brick: at most ~220 kN at any one point
           this.vel.x += bnx * j / mm; this.vel.z += bnz * j / mm;
           this.w.x += AM * _f.x * j; this.w.y += AM * _f.y * j; this.w.z += AM * _f.z * j;
-          this.q.rotate(this.w, _wW); imp += j;
+          this.q.rotate(this.w, _wW);
         }
         if (m > 0.3) { const c = Math.min(0.05, (m - 0.3) * 0.2); this.pos.x += bnx * c; this.pos.z += bnz * c; }
       }
@@ -455,7 +457,16 @@ export class Car {
       // where the floor is grinding on a hard surface (read by the sparks; does not feed back into the physics)
       if (!soil && fn > (this.sparkFn || 0)) { this.sparkFn = fn; (this.sparkAt || (this.sparkAt = new V3())).set(x, gy, z); }
     }
-    this.scrape = imp;
+    this.scrape = imp;   // the floor grinding on the ground (a continuous sound); barriers only bump, below
+    // barrier bump: one event when contact begins (after ~0.3 s clear of every barrier), or when a fresh hard
+    // arrival lands while already touching (another corner swinging in) - never for staying in contact
+    this._bumpT = (this._bumpT ?? 1) + dt;
+    if (wallV >= 0) {
+      if ((this._wallFree > 0.3 && wallV > 0.4) || (wallV > 2.5 && this._bumpT > 0.25)) {
+        this.bumpEvt = (this.bumpEvt || 0) + 1; this.bumpV = wallV; this.bumpKind = wallKind; this._bumpT = 0;
+      }
+      this._wallFree = 0;
+    } else this._wallFree = (this._wallFree ?? 1) + dt;
   }
 
   // ------------------------------------------------------------------------------- powertrain

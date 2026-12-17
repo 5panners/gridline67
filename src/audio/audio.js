@@ -286,6 +286,14 @@ export class AudioSystem {
     if (c.shiftEvent !== this.lastShift) { if (this.lastShift !== undefined) this.thump(cock ? 0.35 : 0.12, 140, 'shift'); this.lastShift = c.shiftEvent; }
     if (c.collisionImpulse - (this.lastImp || 0) > 300) this.thump(0.8, 80, 'impact');
     this.lastImp = c.collisionImpulse;
+    // barriers: one dull bump as contact begins (straw is soft and deep, fence posts & brick a little sharper)
+    if (c.bumpEvt !== this.lastBump) {
+      if (this.lastBump !== undefined) {
+        const k = Math.min(1, 0.12 + c.bumpV / 14), bale = c.bumpKind === 'bale';
+        this.thump(k * (bale ? 0.75 : 0.9) * (cock ? 1 : 0.7), bale ? 48 : c.bumpKind === 'fence' ? 75 : 62, 'impact');
+      }
+      this.lastBump = c.bumpEvt;
+    }
   }
   // an engine failing: a heavy bang with a metallic clatter and rumble (k 0..1), quieter with distance d (m)
   engineBang(k, d) {
