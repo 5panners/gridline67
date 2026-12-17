@@ -52,7 +52,7 @@ MATS = {
     'chrome': ((0.8, 0.8, 0.8), 1.0, 0.1), 'alu': ((0.47, 0.48, 0.49), 0.9, 0.35), 'cam': ((0.4, 0.4, 0.39), 0.75, 0.5),
     'block': ((0.15, 0.15, 0.145), 0.6, 0.6), 'mag': ((0.58, 0.32, 0.05), 0.45, 0.4), 'exhaust': ((0.5, 0.5, 0.47), 0.35, 0.6),
     'steel': ((0.09, 0.095, 0.1), 0.85, 0.45), 'spring': ((0.6, 0.02, 0.03), 0.3, 0.4), 'tyreF': ((0.02, 0.02, 0.02), 0, 0.9),
-    'tyreR': ((0.02, 0.02, 0.02), 0, 0.9), 'glass': ((0.4, 0.48, 0.46), 0, 0.05), 'wood': ((0.14, 0.04, 0.01), 0, 0.45),
+    'tyreR': ((0.02, 0.02, 0.02), 0, 0.9), 'glass': ((0.4, 0.48, 0.46), 0, 0.05), 'lens': ((0.03, 0.035, 0.04), 0.6, 0.08), 'wood': ((0.14, 0.04, 0.01), 0, 0.45),
     'overalls': ((0.06, 0.15, 0.4), 0, 0.85), 'skin': ((0.58, 0.27, 0.16), 0, 0.7), 'glove': ((0.25, 0.1, 0.025), 0, 0.8),
     'helmet': ((0.87, 0.86, 0.8), 0, 0.3), 'leather': ((0.035, 0.03, 0.028), 0, 0.7), 'magdark': ((0.12, 0.085, 0.04), 0.5, 0.45),
 }
@@ -436,18 +436,41 @@ make('F312_Driver', drv, 'overalls', ROOT, recalc=True)
 nk = Mesh(); nk.add(*cyl(0.048, 0.052, 0.1, 12), T(0, 0.70, -0.12) @ rx(0.3)); make('F312_Neck', nk, 'skin', ROOT, recalc=True)
 HY = 0.79
 HEAD = empty('F312_Head', T(0, HY, -0.1), ROOT)
-hm = Mesh()
-hm.add(*sphere(0.128, 24, 14), T(0, HY, -0.1) @ S(1, 1.0, 1.08))
-hm.add(*sphere(1, 20, 6, pi / 2), T(0, HY + 0.078, -0.005) @ rx(0.45) @ S(0.112, 0.014, 0.1))   # peak
-make('F312_Helmet', hm, 'helmet', HEAD, recalc=True)
-face = Mesh(); face.add(*sphere(0.088, 16, 10), T(0, HY - 0.03, -0.06)); make('F312_Face', face, 'skin', HEAD, recalc=True)
+# open-face helmet: shell with the face opening cut out, padded rim, small snap-on peak at the brow
+HC, HR = Vector((0, HY, -0.1)), (0.128, 0.128, 0.138)
+def hdir(t, p): return Vector((sin(p) * sin(t), cos(p), sin(p) * cos(t)))   # p from the crown, t from the front
+def in_open(d): return d.z > 0 and (d.x / 0.8) ** 4 + ((d.y + 0.15) / 0.55) ** 4 < 1
+NT, NP = 28, 16
+hm = Mesh(); V = []; F = []
+for i in range(NP + 1):
+    for j in range(NT): d = hdir(2 * pi * j / NT, pi * 0.82 * i / NP); V.append((HC.x + d.x * HR[0], HC.y + d.y * HR[1], HC.z + d.z * HR[2]))
+for i in range(NP):
+    for j in range(NT):
+        j1 = (j + 1) % NT; dc = hdir(2 * pi * (j + 0.5) / NT, pi * 0.82 * (i + 0.5) / NP)
+        if not in_open(dc): F.append((i * NT + j, (i + 1) * NT + j, (i + 1) * NT + j1, i * NT + j1))
+hm.add(V, F)
+make('F312_Helmet', hm, 'helmet', HEAD, recalc=True, mods=[('SOLIDIFY', dict(thickness=0.006, offset=-1))])
+rim = []
+for k in range(41):
+    a = 2 * pi * k / 40; c, sn = cos(a), sin(a)
+    dx, dy = 0.8 * math.copysign(abs(c) ** 0.5, c), -0.15 + 0.55 * math.copysign(abs(sn) ** 0.5, sn)
+    d = Vector((dx, dy, math.sqrt(max(0.0, 1 - dx * dx - dy * dy))))
+    rim.append((HC.x + d.x * HR[0], HC.y + d.y * HR[1], HC.z + d.z * HR[2]))
+curve('F312_HelmetRim', rim, 0.0055, 'leather', res=1, bevel_res=1, parent=HEAD)
+pk = Mesh(); pk.add(*sphere(1, 20, 4, pi / 2), T(0, HY + 0.07, 0.0) @ rx(-0.15) @ S(0.075, 0.005, 0.05))
+make('F312_HelmetPeak', pk, 'helmet', HEAD, recalc=True)
+face = Mesh(); face.add(*sphere(1, 18, 12), T(0, HY - 0.025, -0.055) @ S(0.105, 0.1, 0.09)); face.add(*sphere(1, 10, 6), T(0, HY - 0.038, 0.032) @ rx(0.3) @ S(0.016, 0.028, 0.02)); make('F312_Face', face, 'skin', HEAD, recalc=True)
+# goggles: one wide curved smoked lens in a black rubber frame across the eyes; the strap runs round the back of the helmet
+GC = T(0, HY + 0.01, -0.06) @ S(1.15, 1, 1)
 gg = Mesh()
-gg.add(*torus(0.131, 0.011, 28, 5, pi * 1.2), T(0, HY + 0.015, -0.1) @ rx(pi / 2) @ S(1, 1.08, 1) @ rz(0.9 * pi))
-for s in (1, -1): gg.add(*cyl(0.034, 0.036, 0.03, 16), T(s * 0.045, HY + 0.01, 0.048) @ rx(pi / 2))
+V, F, _ = lathe([(0.088, -0.026), (0.0935, -0.024), (0.095, 0.0), (0.0935, 0.024), (0.088, 0.026)], 24, -1.05, 1.05, closed=False)
+gg.add(V, F, GC)
+gg.add(*torus(0.1325, 0.006, 28, 4, pi * 1.1), T(0, HY + 0.01, -0.1) @ rx(pi / 2) @ S(1, 1.08, 1) @ rz(0.95 * pi))
 make('F312_GoggleStrap', gg, 'black', HEAD, recalc=True)
 lens = Mesh()
-for s in (1, -1): lens.add(*cyl(0.029, 0.029, 0.004, 16), T(s * 0.045, HY + 0.01, 0.064) @ rx(pi / 2))
-make('F312_Goggles', lens, 'chrome', HEAD, recalc=True)
+V, F, _ = lathe([(0.0955, -0.018), (0.0975, 0.0), (0.0955, 0.018)], 20, -0.85, 0.85, closed=False)
+lens.add(V, F, GC)
+make('F312_Goggles', lens, 'lens', HEAD, recalc=True)
 hs = Mesh(); hs.add(*torus(0.131, 0.006, 40, 4, pi), T(0, HY, -0.1) @ ry(pi / 2) @ S(1, 1, 1.08)); make('F312_HelmetStripe', hs, 'paint', HEAD)
 
 # =================================================================== steering wheel (local: rim in xy, column along +z): black leather rim, alloy spokes

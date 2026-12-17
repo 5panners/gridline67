@@ -47,6 +47,7 @@ function mats(env) {
     glove: std({ color: 0x8a5a2b, roughness: 0.8, metalness: 0, envMapIntensity: 0.2 }),
     helmet: new THREE.MeshPhysicalMaterial({ color: 0xf0efe8, roughness: 0.3, clearcoat: 0.8, envMap: env }),
     mirrorBack: std({ color: 0x1a1a1a, roughness: 0.4, metalness: 0.5 }),
+    lens: std({ color: 0x1b2226, roughness: 0.08, metalness: 0.6, envMapIntensity: 1.2 }),   // smoked goggle lens
     leather: std({ color: 0x1c1816, roughness: 0.72, metalness: 0, envMapIntensity: 0.3 }),
   };
   for (const k in M) M[k].name = k;
