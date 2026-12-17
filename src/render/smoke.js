@@ -4,7 +4,8 @@ import * as THREE from 'three';
 
 const N = 1800;
 export class TyreSmoke {
-  constructor(scene) {
+  constructor(scene, opt = {}) {
+    this.aMul = opt.alpha ?? 1; this.lifeMul = opt.life ?? 1;   // a darker, denser, longer-lived variant serves as oil smoke
     this.pos = new Float32Array(N * 3); this.vel = new Float32Array(N * 3);
     this.age = new Float32Array(N).fill(1); this.life = new Float32Array(N).fill(1);
     this.size = new Float32Array(N); this.size0 = new Float32Array(N); this.grow = new Float32Array(N);
@@ -16,7 +17,7 @@ export class TyreSmoke {
     g.setAttribute('position', this.aPos); g.setAttribute('aSize', this.aSize); g.setAttribute('aAlpha', this.aAlpha);
     g.setAttribute('aRot', new THREE.BufferAttribute(this.rot, 1));
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: puffTexture() }, uScale: { value: 500 }, uColor: { value: new THREE.Color(0.6, 0.6, 0.62) },
+      uniforms: { map: { value: puffTexture() }, uScale: { value: 500 }, uColor: { value: new THREE.Color(...(opt.color || [0.6, 0.6, 0.62])) },
         fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 } },
       vertexShader: `
         attribute float aSize; attribute float aAlpha; attribute float aRot;
@@ -54,9 +55,9 @@ export class TyreSmoke {
     const p = i * 3;
     this.pos[p] = x + (Math.random() - 0.5) * 0.25; this.pos[p + 1] = y + 0.12; this.pos[p + 2] = z + (Math.random() - 0.5) * 0.25;
     this.vel[p] = vx + (Math.random() - 0.5) * 1.6; this.vel[p + 1] = vy + 0.5 + Math.random() * 0.7; this.vel[p + 2] = vz + (Math.random() - 0.5) * 1.6;
-    this.y0[i] = y; this.age[i] = 0; this.life[i] = 1.6 + Math.random() * 1.6;
+    this.y0[i] = y; this.age[i] = 0; this.life[i] = (1.6 + Math.random() * 1.6) * this.lifeMul;
     this.size0[i] = 0.7 + Math.random() * 0.45; this.grow[i] = 1.3 + Math.random() * 1.0;
-    this.a0[i] = Math.min(0.38, 0.13 + 0.28 * strength) * (0.75 + Math.random() * 0.25);
+    this.a0[i] = Math.min(0.38, 0.13 + 0.28 * strength) * (0.75 + Math.random() * 0.25) * this.aMul;
     this.rot[i] = Math.random() * 6.283;
   }
 

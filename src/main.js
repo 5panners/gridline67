@@ -106,7 +106,7 @@ function readMenu() {
 // ------------------------------------------------------------------ renderer & scene
 let renderer, scene, camera, rig, track, world, built = null, builtQuality = null;
 let debrisMs = 0, unitsNow = null, starter = null, startedAt = null, flagUntil = 0;   // unitsNow: units switched with U (not saved)
-let skids = null, smoke = null, debris = null, player = null, playerVis = null, cockpit = null, visuals = [], mirrorRT = null, mirrorCam = null;
+let skids = null, smoke = null, oilSmoke = null, debris = null, player = null, playerVis = null, cockpit = null, visuals = [], mirrorRT = null, mirrorCam = null;
 let paused = false, running = false, hudOn = true, teleOn = false, lastT = 0, simTime = 0;
 let msgUntil = 0, finishShown = false, parkedT = 0, frameMs = 16, propsFx = null, skyFx = null, structures = null, crowd = null;
 const tele = { buf: [], t: 0 };
@@ -144,7 +144,7 @@ async function buildWorld(Q) {
   crowd.build(scene);
   await progress(0.9, 'Warming the Cosworth');
   await loadCarModel(renderer);
-  skids = new SkidMarks(scene); smoke = new TyreSmoke(scene); debris = new Debris(scene);
+  skids = new SkidMarks(scene); smoke = new TyreSmoke(scene); oilSmoke = new TyreSmoke(scene, { color: [0.045, 0.04, 0.036], alpha: 1.9, life: 1.7 }); debris = new Debris(scene);
   rig = new CameraRig(camera, track);
   if (Q.mirrors) {
     mirrorRT = new THREE.WebGLRenderTarget(256, 128);
@@ -178,7 +178,7 @@ function clearCars() {
 
 function startSession() {
   setup.close(); watch = null;
-  clearCars(); if (skids) skids.clear(); if (smoke) smoke.clear(); if (debris) debris.clear(); startedAt = null; flagUntil = 0; if (starter) starter.set('idle'); if (propsFx && propsFx.bales) propsFx.bales.reset();
+  clearCars(); if (skids) skids.clear(); if (smoke) smoke.clear(); if (oilSmoke) oilSmoke.clear(); if (debris) debris.clear(); startedAt = null; flagUntil = 0; if (starter) starter.set('idle'); if (propsFx && propsFx.bales) propsFx.bales.reset();
   const race = prefs.mode === 'race', nAI = parseInt(prefs.ai, 10);
   world = new World(track, { mode: prefs.mode, laps: parseInt(prefs.laps, 10) });
   world.failRate = parseFloat(prefs.failRate) || 0; fails.length = 0;
@@ -221,7 +221,7 @@ function startSession() {
   rig.setView(rig.view || 'cockpit');
   $('standings').classList.toggle('hidden', world.cars.length < 2);
   $('hud').classList.toggle('hidden', !hudOn);
-  finishShown = false; parkedT = 0; simTime = 0; tele.buf = [];
+  finishShown = false; parkedT = 0; $('notes').textContent = ''; simTime = 0; tele.buf = [];
   if (race) message('Formation complete — engines running', 3); else message(event.name + ' · Practice', 3);
   if (audio.ready) audio.announce();
   running = true; paused = false;
@@ -239,6 +239,8 @@ function setPaused(p) {
   lastT = performance.now();
 }
 function message(txt, dur) { setText('msg', txt); msgUntil = simTime + dur; }
+// race notes under the standings: each one blinks for ~5 s when it happens, then stays for the rest of the session
+function note(txt, cls = '') { const d = document.createElement('div'); d.className = 'blink ' + cls; d.textContent = txt; $('notes').appendChild(d); }
 
 // ------------------------------------------------------------------ controls
 function handleEvents() {
@@ -275,7 +277,7 @@ function recoverPlayer() {
 }
 
 // ------------------------------------------------------------------ HUD
-const boardEl = $('board'), standEl = $('standings');
+const boardEl = $('board'), standEl = $('standRows');
 let hudAcc = 0, tcK = 1, autoShiftT = 0, lastAutoDir = 0, flipT = 0;
 // HUD writes only when the text changes: each DOM write costs a style and layout pass
 const hudCache = {};
@@ -331,9 +333,9 @@ function updateHUD(dt) {
   const bh = lines.join(''); if (hudCache.board !== bh) { hudCache.board = bh; boardEl.innerHTML = bh; }
   if (world.cars.length > 1) {
     const st = world.standings();
-    // top ten, and your own line below them when you are further back
-    const me = st.indexOf(c), row = (x, i) => `<div class="${x === c ? 'me' : ''}${x.mech.failed ? ' out' : ''}"><span>${i + 1}. ${x.name}${x.timing.best && !race ? ' · ' + fmt(x.timing.best) : ''}</span>${x.mech.failed ? '<i class="oc">OUT</i>' : healthBar(x)}</div>`;
-    const sh = st.slice(0, 10).map(row).join('') + (me >= 10 ? (me > 10 ? '<div style="opacity:.5">⋮</div>' : '') + row(c, me) : '');
+    // every car; one that has just dropped out blinks for a few seconds, then shows OUT for the rest of the race
+    const row = (x, i) => `<div class="${x === c ? 'me' : ''}${x.mech.failed ? ' out' : ''}${x.mech.failed && simTime - (x.outAt ?? -99) < 5 ? ' blink' : ''}"><span>${i + 1}. ${x.name}${x.timing.best && !race ? ' · ' + fmt(x.timing.best) : ''}</span>${x.mech.failed ? '<i class="oc">OUT</i>' : healthBar(x)}</div>`;
+    const sh = st.map(row).join('');
     if (hudCache.stand !== sh) { hudCache.stand = sh; standEl.innerHTML = sh; }
   }
 }
@@ -425,20 +427,22 @@ function starterPanel(dt) {
 // ------------------------------------------------------------------ engine failures (bots)
 const fails = [];   // { car, kind, t } for the smoke that follows a failure
 function engineFailure(car, kind) {
+  car.outAt = simTime;
   fails.push({ car, kind, t: 0 });
   const d = car.pos.distanceTo ? car.pos.distanceTo(camera.position) : Math.hypot(car.pos.x - camera.position.x, car.pos.y - camera.position.y, car.pos.z - camera.position.z);
   if (audio.ready) audio.engineBang(kind === 'blow' ? 1 : 0.45, d);
   if (debris && kind === 'blow') { const r = car.q.rotate({ x: -1.2, y: 0.3, z: 0 }, {}); debris.blowUp(car.pos.x + r.x, car.pos.y + r.y, car.pos.z + r.z, car.vel); }
-  message(`${car.name}: ${kind === 'blow' ? 'engine blown' : 'engine seized'} — out`, 3);
+  note(`${car.name} out — ${kind === 'blow' ? 'engine blown' : 'engine seized'} (lap ${Math.max(1, car.timing.lap)})`, 'x');
 }
+const NO_CARS = [];
 function failureSmoke(dt) {
   for (let i = fails.length - 1; i >= 0; i--) {
     const f = fails[i], c = f.car; f.t += dt;
-    const dur = f.kind === 'blow' ? 9 : 3, k = Math.max(0, 1 - f.t / dur);
+    const dur = f.kind === 'blow' ? 18 : 6, k = Math.max(0, 1 - f.t / dur);
     if (k <= 0) { fails.splice(i, 1); continue; }
     // oil smoke pouring from the back of the engine, thinning out as the car slows and the oil burns off
     f.acc = (f.acc || 0) + (f.kind === 'blow' ? 40 : 12) * k * dt;
-    for (; f.acc >= 1; f.acc--) { const r = c.q.rotate({ x: -1.1 - Math.random() * 0.4, y: 0.35, z: (Math.random() - 0.5) * 0.5 }, {}); smoke.emit(c.pos.x + r.x, c.pos.y + r.y - 0.12, c.pos.z + r.z, c.vel.x * 0.6, 0.6, c.vel.z * 0.6, Math.min(1, 0.4 + k)); }
+    for (; f.acc >= 1; f.acc--) { const r = c.q.rotate({ x: -1.1 - Math.random() * 0.4, y: 0.35, z: (Math.random() - 0.5) * 0.5 }, {}); oilSmoke.emit(c.pos.x + r.x, c.pos.y + r.y - 0.12, c.pos.z + r.z, c.vel.x * 0.6, 0.6, c.vel.z * 0.6, Math.min(1, 0.4 + k)); }
   }
 }
 
@@ -505,14 +509,14 @@ function loop(now) {
     ctl.brake = Math.max(ctl.brake, 0.3);
     if (prefs.aTC && player.rpm > 8000) ctl.throttle = Math.min(ctl.throttle, 0.05); // assisted: hold the revs for the drop
   }
-  if (!photo.freeze) { world.advance(dt); if (skids) skids.update(world.cars); if (smoke) smoke.update(dt, world.cars, camera, renderer); if (debris) { const t0 = performance.now(); debris.update(dt, world.cars, camera, renderer); debrisMs += (performance.now() - t0 - debrisMs) * 0.05; } if (propsFx && propsFx.bales) propsFx.bales.update(dt, world.cars, debris); if (smoke) failureSmoke(dt); }
+  if (!photo.freeze) { world.advance(dt); if (skids) skids.update(world.cars); if (smoke) smoke.update(dt, world.cars, camera, renderer); if (debris) { const t0 = performance.now(); debris.update(dt, world.cars, camera, renderer); debrisMs += (performance.now() - t0 - debrisMs) * 0.05; } if (propsFx && propsFx.bales) propsFx.bales.update(dt, world.cars, debris); if (oilSmoke) { failureSmoke(dt); oilSmoke.update(dt, NO_CARS, camera, renderer); } }
   // events
   for (const ev of world.events) {
     if (ev.type === 'start') { message('GO!', 1.5); if (audio.ready) audio.announce(); startedAt = simTime; }
     else if (ev.type === 'best' && ev.car === player) message('Best lap ' + fmt(ev.time), 3);
     else if (ev.type === 'lap' && ev.car === player && world.mode === 'race' && player.timing.lap === world.raceLaps) message('Last lap', 2);
     else if (ev.type === 'finish' && ev.car === player) { message('Chequered flag!', 4); }
-    else if (ev.type === 'finish' && world.finishOrder.length === 1) message(`${ev.car.name} wins! Take the flag next time past the line`, 4);
+    else if (ev.type === 'finish' && world.finishOrder.length === 1) { note(`${ev.car.name} wins — chequered flag`); message('Chequered flag is out — take it next time past the line', 4); }
     if (ev.type === 'finish') flagUntil = Math.max(flagUntil, simTime + (ev.car === player ? 6 : world.finishOrder.length === 1 ? 8 : 3));
     else if (ev.type === 'failure') engineFailure(ev.car, ev.kind);
   }
@@ -571,4 +575,4 @@ function loop(now) {
 
 buildMenu();
 // expose for debugging / automated checks
-window.__gridline = { get world() { return world; }, get player() { return player; }, get rig() { return rig; }, get frameMs() { return frameMs; }, get renderer() { return renderer; }, get camera() { return camera; }, get scene() { return scene; }, get audioWorklet() { return audio.worklet; }, get audio() { return audio; }, photo, get visuals() { return visuals; }, get debris() { return debris; }, get bales() { return propsFx && propsFx.bales; }, get starter() { return starter; }, get debrisMs() { return debrisMs; } };
+window.__gridline = { get world() { return world; }, get player() { return player; }, get rig() { return rig; }, get frameMs() { return frameMs; }, get renderer() { return renderer; }, get camera() { return camera; }, get scene() { return scene; }, get audioWorklet() { return audio.worklet; }, get audio() { return audio; }, photo, get visuals() { return visuals; }, get debris() { return debris; }, get oilSmoke() { return oilSmoke; }, get bales() { return propsFx && propsFx.bales; }, get starter() { return starter; }, get debrisMs() { return debrisMs; } };

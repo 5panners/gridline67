@@ -122,7 +122,7 @@ export class Debris {
       this.sparks.emit({ x: x + (R() - 0.5) * 0.4, y: y + R() * 0.3, z: z + (R() - 0.5) * 0.4, ground: y - 0.6,
         vx: vel.x * 0.8 + (R() - 0.5) * (fire ? 3 : 9), vy: (fire ? 0.5 : 1.5) + R() * (fire ? 2 : 5), vz: vel.z * 0.8 + (R() - 0.5) * (fire ? 3 : 9),
         r: hot, g: (fire ? 0.45 : 0.75) * hot, b: (fire ? 0.12 : 0.35) * hot, size: fire ? 0.25 + R() * 0.3 : 0.05 + R() * 0.05,
-        life: fire ? 0.35 + R() * 0.5 : 0.5 + R() * 0.8, bounce: 0.4, drag: fire ? 2.5 : 0.6, grav: fire ? -0.1 : 1, alpha: 1 });
+        life: fire ? 0.7 + R() * 1.0 : 0.5 + R() * 0.8, bounce: 0.4, drag: fire ? 2.5 : 0.6, grav: fire ? -0.1 : 1, alpha: 1 });
     }
     for (let i = 0; i < 30; i++)   // metal and oily bits on the road
       this.solid.emit({ x, y, z, ground: y - 0.6, vx: vel.x * 0.85 + (R() - 0.5) * 5, vy: 1 + R() * 3, vz: vel.z * 0.85 + (R() - 0.5) * 5,
