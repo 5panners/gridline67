@@ -49,5 +49,5 @@ export default {
   diff: { preload: 50, rampPower: 0.35, rampCoast: 0.22 },
   // cockpit camera (body frame, m from the CG)
   eye: [0.26, 0.48, 0],
-  livery: { body: '#9c0d12', stripe: '#b3120e', number: '8', numberBg: '#ffffff', wheels: '#b8aa86', helmet: '#f0efe8' },
+  livery: { body: '#c41510', stripe: '#b3120e', number: '8', numberBg: '#ffffff', wheels: '#b8aa86', helmet: '#f0efe8' },
 };

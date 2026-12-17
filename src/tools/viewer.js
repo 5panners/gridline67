@@ -1,7 +1,7 @@
 // Studio viewer for car models: the car alone, white cyclorama, camera presets for reference matching.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { buildFerrari, FER } from '../render/ferrari312.js';
+import { buildFerrari, FER, loadFerrariModel } from '../render/ferrari312.js';
 import def from '../data/cars/ferrari312.js';
 
 const q = new URLSearchParams(location.search);
@@ -18,6 +18,7 @@ Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 }); su
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity: 0.22 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
 const livery = Object.assign({}, def.livery, { number: q.get('n') || '18' });
+loadFerrariModel().then(() => {
 const F = buildFerrari(def, livery, true, env);
 const car = new THREE.Group(); car.add(F.src); scene.add(car);
 if (q.get('driver') !== '1') { F.head.visible = false; F.src.traverse(o => { if (o.isMesh && o.material && /overalls|skin|glove/.test(o.material.name)) o.visible = false; }); for (const w of F.wrists) w.visible = false; }
@@ -26,7 +27,7 @@ for (const c in F.wheels) { const g = new THREE.Group(); g.position.set(...hubs[
 car.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.material && 'envMapIntensity' in o.material) o.material.envMapIntensity *= +(q.get('env') || 0.45); } });
 // stats
 let tris = 0; car.traverse(o => { if (o.isMesh && o.visible) { const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
-window.__stats = { tris: Math.round(tris) };
+window.__stats = { tris: Math.round(tris) }; window.__car = car;
 // camera: azimuth from the nose toward the car's left (deg), elevation (deg), distance, fov, target
 const az = (+q.get('az') || 55) * Math.PI / 180, el = (+q.get('el') || 24) * Math.PI / 180, dist = +q.get('d') || 14, fov = +q.get('fov') || 19;
 const tz = q.get('tz') !== null ? +q.get('tz') : 0.0, ty = q.get('ty') !== null ? +q.get('ty') : 0.35;
@@ -36,3 +37,4 @@ cam.lookAt(0, ty, tz);
 if (q.get('ortho')) { const s = +q.get('ortho'); const oc = new THREE.OrthographicCamera(-s * W / H, s * W / H, s, -s, 0.1, 100); oc.position.copy(cam.position); oc.lookAt(0, ty, tz); renderer.render(scene, oc); }
 else renderer.render(scene, cam);
 window.__done = true;
+});

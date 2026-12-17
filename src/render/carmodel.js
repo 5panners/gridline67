@@ -11,7 +11,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js';
 import { roundel, tachFace, smallGauge } from './textures.js';
 import glb from '../assets/lotus49.glb';
-import { buildFerrari, FER } from './ferrari312.js';
+import { buildFerrari, FER, loadFerrariModel } from './ferrari312.js';
 import { addFarModel, updateLod, lodReady } from './carlod.js';
 
 const MODEL = { zF: 1.2065, yF: 0.303, rF: 0.302, rR: 0.333 };
@@ -23,6 +23,7 @@ let P = null;
 export async function loadCarModel(renderer) {
   if (P) return P;
   await lodReady;
+  await loadFerrariModel();
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   await MeshoptDecoder.ready;
   const gltf = await loader.parseAsync(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '');
