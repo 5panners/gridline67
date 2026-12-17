@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { straw, flag, canvas, tex, rand } from './textures.js';
 import { insideLoop } from './structures.js';
+import { makeForest } from './trees.js';
 
 const _o = new THREE.Object3D();
 
@@ -17,10 +18,6 @@ export function buildProps(scene, track, st, Q) {
   const L = track.length, B = track.boundary, occ = st.occupied;
   const out = {};
   // ------------------------------------------------------------ trees
-  const leaf = (r, y, sx = 1, sy = 1) => { const g = new THREE.IcosahedronGeometry(r, 1); g.scale(sx, sy, sx); g.translate((rand() - 0.5) * r * 0.6, y, (rand() - 0.5) * r * 0.6); return g; };
-  const oak = mergeGeometries([leaf(3.2, 6.5), leaf(2.6, 8.4), leaf(2.4, 5.6, 1.2, 0.8), leaf(2.0, 7.2)].map(g => g.toNonIndexed()));
-  const poplar = mergeGeometries([leaf(1.8, 7, 1, 3.2), leaf(1.4, 11, 1, 2.0)].map(g => g.toNonIndexed()));
-  const trunk = new THREE.CylinderGeometry(0.22, 0.38, 6, 6); trunk.translate(0, 3, 0);
   const pts = [];
   const tryTree = (x, z, kind) => { if (freeAt(track, occ, x, z, B + 16)) pts.push([x, z, kind]); };
   // woodland belts around the estate, hedgerows, copses
@@ -40,19 +37,13 @@ export function buildProps(scene, track, st, Q) {
       i += 14;
     }
   }
-  const mkInst = (geo, mat, list, colFn, sc = 1) => {
-    const m = new THREE.InstancedMesh(geo, mat, list.length);
-    list.forEach(([x, z, , s2 = 1], i) => {
-      _o.position.set(x, track.terrain(x, z) - 0.2, z); _o.rotation.set(0, rand() * 6.28, 0); const s = (0.8 + rand() * 0.5) * sc * s2; _o.scale.set(s, s * (0.9 + rand() * 0.25), s); _o.updateMatrix();
-      m.setMatrixAt(i, _o.matrix); if (colFn) m.setColorAt(i, colFn());
-    });
-    m.castShadow = true; m.receiveShadow = true; scene.add(m); return m;
-  };
-  const leafMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
-  const greens = () => new THREE.Color().setHSL(0.22 + rand() * 0.08, 0.35 + rand() * 0.2, 0.2 + rand() * 0.1);
-  mkInst(oak, leafMat, pts.filter(p => p[2] === 0), greens);
-  mkInst(poplar, leafMat, pts.filter(p => p[2] === 1), greens);
-  mkInst(trunk, new THREE.MeshLambertMaterial({ color: 0x4a3b2a }), pts);
+  // Dirt Buggy 2's baked trees: round kinds (0) are oak, beech and park trees; tall kinds (1) are silver birch
+  const ROUND = [['oak', 0.5, 0.75], ['beech', 0.5, 0.75], ['parkL', 0.8, 1.15], ['parkM', 0.8, 1.2]], TALL = [['birchL', 0.8, 1.1], ['birchM', 0.85, 1.2]];
+  const forest = pts.map(([x, z, k]) => {
+    const [kind, lo, hi] = (k === 1 ? TALL : ROUND)[Math.floor(rand() * (k === 1 ? TALL : ROUND).length)];
+    return { kind, x, z, y: track.terrain(x, z) - 0.1, scale: lo + rand() * (hi - lo), turn: rand() * 6.28, variant: Math.floor(rand() * 8) };
+  });
+  scene.add(makeForest(forest, { chunk: 250 }));
 
   // ------------------------------------------------------------ parked cars & caravans in enclosures
   const carBody = mergeGeometries([
