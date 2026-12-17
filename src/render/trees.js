@@ -1,5 +1,5 @@
 // Trees from Dirt Buggy 2: each is three upright planes crossed at 60 degrees (12 triangles), carrying pictures of a
-// real 3D tree (oak, beech, park tree or silver birch) taken from the same three directions (src/assets/trees.webp,
+// real 3D tree (oak, beech or park tree) taken from the same three directions (src/assets/trees.webp,
 // baked by Dirt Buggy 2's tools/trees). The forest is merged into one mesh per square of ground, so each square is one
 // draw call and squares off screen (or outside the sun's shadow box) are skipped.
 //
@@ -51,7 +51,7 @@ function treeGeometry(tree) {
 const pick = (t) => { const of = A.trees.filter((b) => b.kind === t.kind); return of[((t.variant ?? 0) % of.length + of.length) % of.length]; };
 
 /**
- * A forest: [{ kind: 'oak' | 'beech' | 'parkS' | 'parkM' | 'parkL' | 'birchS' | 'birchM' | 'birchL', x, y, z, scale = 1,
+ * A forest: [{ kind: 'oak' | 'beech' | 'parkS' | 'parkM' | 'parkL', x, y, z, scale = 1,
  * turn = 0 (radians), variant = any }], merged per `chunk` metre square. Trees cast the cut-out shape of the crown.
  */
 export function makeForest(list, { chunk = 250, shadows = true } = {}) {

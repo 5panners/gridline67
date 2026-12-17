@@ -37,8 +37,9 @@ export function buildProps(scene, track, st, Q) {
       i += 14;
     }
   }
-  // Dirt Buggy 2's baked trees: round kinds (0) are oak, beech and park trees; tall kinds (1) are silver birch
-  const ROUND = [['oak', 0.5, 0.75], ['beech', 0.5, 0.75], ['parkL', 0.8, 1.15], ['parkM', 0.8, 1.2]], TALL = [['birchL', 0.8, 1.1], ['birchM', 0.85, 1.2]];
+  // Dirt Buggy 2's baked trees: round kinds (0) are oak, beech and park trees; tall kinds (1) are larger park trees
+  // (its silver birches are in autumn colours, wrong for a July Grand Prix, so they aren't used)
+  const ROUND = [['oak', 0.5, 0.75], ['beech', 0.5, 0.75], ['parkL', 0.8, 1.15], ['parkM', 0.8, 1.2]], TALL = [['parkL', 1.0, 1.3], ['parkM', 1.1, 1.4]];
   const forest = pts.map(([x, z, k]) => {
     const [kind, lo, hi] = (k === 1 ? TALL : ROUND)[Math.floor(rand() * (k === 1 ? TALL : ROUND).length)];
     return { kind, x, z, y: track.terrain(x, z) - 0.1, scale: lo + rand() * (hi - lo), turn: rand() * 6.28, variant: Math.floor(rand() * 8) };
