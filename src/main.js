@@ -170,7 +170,7 @@ function clearCars() {
 }
 
 function startSession() {
-  setup.close();
+  setup.close(); watch = null;
   clearCars(); if (skids) skids.clear(); if (smoke) smoke.clear();
   const race = prefs.mode === 'race', nAI = parseInt(prefs.ai, 10);
   world = new World(track, { mode: prefs.mode, laps: parseInt(prefs.laps, 10) });
@@ -248,6 +248,12 @@ function handleEvents() {
     else if (e === 'setup') setup.toggle();
     else if (e === 'mute') { audio.setMuted(!audio.muted); message(audio.muted ? 'Sound off' : 'Sound on', 1.2); }
     else if (e === 'units') { prefs.units = prefs.units === 'mph' ? 'kmh' : 'mph'; savePrefs(prefs); }
+    else if (e === 'watch') {
+      // V: hand the camera to the next car in race order (back to yours after the last)
+      const st = world.standings(), cur = watch || player, nxt = st[(st.indexOf(cur) + 1) % st.length];
+      watch = nxt === player ? null : nxt; rig.chasePos = null;
+      message(watch ? `Watching ${watch.name} · P${st.indexOf(watch) + 1}  (V next)` : 'Back in your car', 2);
+    }
     else if (e === 'mirrors') { if (mirrorRT) { mirrorRT._off = !mirrorRT._off; } }
   }
 }
@@ -270,10 +276,11 @@ function updateHUD(dt) {
   hudAcc += dt;
   const c = player, T = c.timing;
   const kmh = prefs.units === 'kmh';
-  setText('spd', Math.round(c.speed * (kmh ? 3.6 : 2.23694)));
+  const f = watch || c;   // speed, gear and revs follow the car being watched
+  setText('spd', Math.round(f.speed * (kmh ? 3.6 : 2.23694)));
   setText('unitL', kmh ? 'KM/H' : 'MPH');
-  setText('gear', c.shiftT > 0 ? '–' : c.gearLabel());
-  const rpm = c.rpm, rw = Math.min(100, rpm / 105).toFixed(1) + '%';
+  setText('gear', f.shiftT > 0 ? '–' : f.gearLabel());
+  const rpm = f.rpm, rw = Math.min(100, rpm / 105).toFixed(1) + '%';
   if (hudCache.rpmI !== rw) { hudCache.rpmI = rw; $('rpmI').style.width = rw; }
   setText('rpmT', (Math.round(rpm / 100) * 100) + ' rpm');
   if (simTime > msgUntil) {
@@ -307,6 +314,7 @@ function updateHUD(dt) {
     const ref = T.bestTrace[Math.floor(c.s / 20)];
     if (ref != null) { const d = cur - ref; lines.push(`<div class="ln"><span>Δ BEST</span><span class="delta ${d < 0 ? 'neg' : 'pos'}">${fmtD(d)}</span></div>`); }
   }
+  if (watch) lines.push(`<div class="ln"><span>WATCHING</span><span style="color:var(--gold)">${watch.name}</span></div>`);
   lines.push(`<div class="ln"><span>FUEL</span><span>${(c.fuelL / 4.546).toFixed(1)} gal</span></div>`);
   lines.push(`<div class="ln"><span>FPS</span><span style="color:${fps >= 55 ? '#8fd18b' : fps >= 30 ? '#e3b23c' : '#e2574c'}">${Math.round(fps)}${prNow < prMax ? `<span style="opacity:.6;font-size:.8em"> · res ${Math.round(prNow / prMax * 100)}%</span>` : ''}</span></div>`);
   if (c.mech.engineHealth < 0.98) lines.push(`<div class="ln"><span>ENGINE</span><span style="color:#ff8a7a">${(c.mech.engineHealth * 100).toFixed(0)}%</span></div>`);
@@ -367,6 +375,7 @@ function showResults() {
 
 // ------------------------------------------------------------------ loop
 let loopOn = false, fps = 0, fpsN = 0, fpsT0 = 0;
+let watch = null;   // a rival the camera follows (V), or null for your own car
 // adaptive resolution: step the pixel ratio down 1/8 at a time while the frame rate is under ~55, and try a step back
 // up after a long steady spell at full rate (undone at once if it costs frames, then left alone for a while)
 let prMax = 1, prNow = 1, resSlow = 0, resGood = 0, resHold = 0, resTried = false;
@@ -446,18 +455,21 @@ function loop(now) {
   if (world.mode === 'race' && player.timing.finished && !finishShown && (world.finishOrder.length === world.cars.length || simTime > msgUntil + 6)) { finishShown = true; showResults(); }
   // visuals
   for (const v of visuals) syncCar(v, v.car, dt, camera.position);
-  const cockpitView = rig.view === 'cockpit' || rig.view === 'hoop';
-  cockpit.group.visible = rig.view === 'cockpit';
-  playerVis.helmet.visible = rig.view !== 'cockpit';
+  // the car the camera follows: yours, or the one picked with V (its cockpit view uses the roll-hoop camera:
+  // rivals have no cockpit interior)
+  const focus = watch || player, focusVis = watch ? visuals.find(v => v.car === watch) || playerVis : playerVis;
+  const cockpitView = !watch && (rig.view === 'cockpit' || rig.view === 'hoop');
+  cockpit.group.visible = !watch && rig.view === 'cockpit';
+  playerVis.helmet.visible = !!watch || rig.view !== 'cockpit';
   cockpit.update(player, dt);
-  rig.update(dt, player, playerVis, ip);
+  { const v0 = rig.view; if (watch && v0 === 'cockpit') rig.view = 'hoop'; rig.update(dt, focus, focusVis, ip); rig.view = v0; }
   if (photo.cam) { photo.cam(camera); camera.updateProjectionMatrix(); }
   // shadows & sky follow the action
-  tmpV.set(player.pos.x, player.pos.y, player.pos.z);
+  tmpV.set(focus.pos.x, focus.pos.y, focus.pos.z);
   skyFx.update(simTime, rig.view === 'tv' || rig.view === 'heli' ? tmpV : tmpV);
   propsFx && propsFx.update(simTime);
   // nearest rival for the crowd's head-turning
-  let near = null, nd = 1e9; for (const c of world.cars) if (c !== player) { const d = (c.pos.x - player.pos.x) ** 2 + (c.pos.z - player.pos.z) ** 2; if (d < nd) { nd = d; near = c; } }
+  let near = null, nd = 1e9; for (const c of world.cars) if (c !== focus) { const d = (c.pos.x - focus.pos.x) ** 2 + (c.pos.z - focus.pos.z) ** 2; if (d < nd) { nd = d; near = c; } }
   crowd.update(simTime, camera.position, tmpV, near ? tmpV2.set(near.pos.x, near.pos.y, near.pos.z) : tmpV);
   // mirrors: one rear-facing render shared by both glasses
   if (mirrorRT && !mirrorRT._off && cockpitView && (Math.floor(simTime * 60) & 1)) {
@@ -471,7 +483,7 @@ function loop(now) {
     renderer.shadowMap.autoUpdate = sm; cockpit.group.visible = rig.view === 'cockpit'; playerVis.helmet.visible = hv;
   }
   renderer.render(scene, camera);
-  if (audio.ready) audio.update(dt, camera, rig.vel, player, rig.view, world, crowd.zones, structures.pa);
+  if (audio.ready) audio.update(dt, camera, rig.vel, player, watch ? 'tv' : rig.view, world, crowd.zones, structures.pa);   // watching a rival: your engine is heard from outside
   tuner.update();
   if (hudOn) updateHUD(dt);
   if (teleOn) drawTelemetry(dt);
