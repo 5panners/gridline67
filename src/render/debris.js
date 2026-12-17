@@ -38,7 +38,8 @@ class Pool {
           gl_Position = projectionMatrix * mv;
           float px = aSize * uScale / max(0.3, -mv.z);
           // never smaller than ~1.5 px (thinner bits fade instead of flickering)
-          gl_PointSize = aAlpha > 0.001 ? max(${mode === 'soft' ? '0.0' : '1.5'}, px) : 0.0;
+          // solid bits are capped on screen (a clod passing the lens must not become a blob)
+          gl_PointSize = aAlpha > 0.001 ? clamp(px, ${mode === 'soft' ? '0.0' : '1.5'}, ${mode === 'soft' ? '4096.0' : 'uScale * 0.025'}) : 0.0;
           vC = aCol; vA = aAlpha * ${mode === 'soft' ? '1.0' : 'min(1.0, px / 1.5)'}; vFog = -mv.z;
         }`,
       fragmentShader: `
@@ -130,14 +131,14 @@ export class Debris {
         const C = w.contact, tread = (w.omega || 0) * w.R;                      // tread speed relative to the car
         if (soft) {
           // clods and turf: flung back off the tread, more when the tyre spins or slides
-          const rate = Math.min(140, vsx * 13 + slideLat * 6 + sp * 0.55) * (sp > 1.5 || vsx > 1 ? 1 : 0);
+          const rate = Math.min(200, vsx * 18 + slideLat * 8 + sp * 0.8) * (sp > 1.5 || vsx > 1 ? 1 : 0);
           cr[i] += rate * dt;
           while (cr[i] >= 1) {
             cr[i] -= 1; const turf = R() < 0.45, col = pick(turf ? TURF : SOIL), up = 1.2 + R() * (2 + Math.min(4, vsx * 0.4));
             const back = tread * (0.7 + R() * 0.3);   // leaves the tread at its speed, rearward relative to the car
             this.solid.emit({ x: C.x - wx * w.R * 0.4, y: C.y + 0.06, z: C.z - wz * w.R * 0.4, ground: C.y,
               vx: c.vel.x - wx * back + (R() - 0.5) * 2.2, vy: up, vz: c.vel.z - wz * back + (R() - 0.5) * 2.2,
-              r: col[0], g: col[1], b: col[2], size: turf ? 0.04 + R() * 0.05 : 0.05 + R() * 0.09, life: 1.6 + R() * 2.2,
+              r: col[0], g: col[1], b: col[2], size: turf ? 0.015 + R() * 0.02 : 0.015 + R() * 0.03, life: 1.6 + R() * 2.2,
               bounce: 0.25, drag: turf ? 1.4 : 0.35 });
           }
           // dust off the dry verge
