@@ -320,6 +320,8 @@ function updateHUD(dt) {
   if (watch) lines.push(`<div class="ln"><span>WATCHING</span><span style="color:var(--gold)">${watch.name}</span></div>`);
   lines.push(`<div class="ln"><span>FUEL</span><span>${(c.fuelL / 4.546).toFixed(1)} gal</span></div>`);
   lines.push(`<div class="ln"><span>FPS</span><span style="color:${fps >= 55 ? '#8fd18b' : fps >= 30 ? '#e3b23c' : '#e2574c'}">${Math.round(fps)}${prNow < prMax ? `<span style="opacity:.6;font-size:.8em"> · res ${Math.round(prNow / prMax * 100)}%</span>` : ''}</span></div>`);
+  { const bd = c.mech.body ?? 1; if (bd < 0.98) lines.push(`<div class="ln"><span>BODY</span><span style="color:${bd > 0.7 ? '#e3b23c' : '#ff8a7a'}">${(bd * 100).toFixed(0)}%</span></div>`); }
+  { let wr = 0; for (const w of c.wheels) wr += w.st.wear / 4; if (wr > 0.05) lines.push(`<div class="ln"><span>TREAD</span><span>${((1 - wr) * 100).toFixed(0)}%</span></div>`); }
   if (c.mech.engineHealth < 0.98) lines.push(`<div class="ln"><span>ENGINE</span><span style="color:#ff8a7a">${(c.mech.engineHealth * 100).toFixed(0)}%</span></div>`);
   const bh = lines.join(''); if (hudCache.board !== bh) { hudCache.board = bh; boardEl.innerHTML = bh; }
   if (world.cars.length > 1) {

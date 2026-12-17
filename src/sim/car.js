@@ -130,7 +130,7 @@ export class Car {
     // crash damage (for the health read-out): the jolt of an impact, i.e. the change in velocity over 10 ms (which
     // also catches car-to-car hits, applied outside this step) beyond ~8 g, which tyres, kerbs and landings don't reach
     if (++this._dc >= 10 || !this._v10) {
-      if (this._v10 && this.mech.damage) {
+      if (this._v10) {   // recorded for every car (opts.damage only switches off engine wear)
         // energy-like: a light touch (a couple of m/s) costs almost nothing, a hard hit a lot
         const dv = Math.hypot(this.vel.x - this._v10.x, this.vel.y - this._v10.y, this.vel.z - this._v10.z) - 0.8 * this._dc * dt / 0.01;
         if (dv > 0) this.mech.body = Math.max(0, this.mech.body - dv * dv / 500);
