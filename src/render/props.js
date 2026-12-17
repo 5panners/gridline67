@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { straw, flag, canvas, tex, rand } from './textures.js';
 import { insideLoop } from './structures.js';
 import { makeForest } from './trees.js';
+import { Bales, BALE_STEP } from './bales.js';
 
 const _o = new THREE.Object3D();
 
@@ -94,19 +95,21 @@ export function buildProps(scene, track, st, Q) {
   vm(tent, vanPts.filter(v => v[2] === 1), () => new THREE.Color([0xd18a2f, 0x3f6e46, 0x2f4f86, 0xb53a2a, 0xc2b18a][Math.floor(rand() * 5)]));
 
   // ------------------------------------------------------------ hay bales
-  const bale = new THREE.BoxGeometry(1.0, 0.45, 0.5); bale.translate(0, 0.225, 0);
+  const bale = new THREE.BoxGeometry(1.0, 0.45, 0.5);   // centred: loose bales tumble about their middle
   const bales = [];
-  const baleRow = (s0, s1, t, layers = 2) => {
-    for (let s = s0; s < s1; s += 1.02) for (let l = 0; l < layers; l++) {
-      const p = track.pointAt(s + (l % 2) * 0.5, t, {}); const f = track.frameAt(s, {});
-      bales.push([p.x, p.y + l * 0.45, p.z, -f.h + (rand() - 0.5) * 0.08]);
+  const baleRow = (b, layers = 2) => {
+    for (let s = b.s0; s < b.s1; s += BALE_STEP) for (let l = 0; l < layers; l++) {
+      const p = track.pointAt(s + (l % 2) * 0.5, b.t, {}); const f = track.frameAt(s, {});
+      bales.push({ x: p.x, y: p.y + l * 0.45, z: p.z, a: -f.h + (rand() - 0.5) * 0.08, b, s, layer: l });
     }
   };
-  for (const b of track.barriers) if (!b.fence) baleRow(b.s0, b.s1, b.t, b.layers); // same list the physics collides with
+  for (const b of track.barriers) if (!b.fence) baleRow(b, b.layers); // same list the physics collides with
   {
     const m = new THREE.InstancedMesh(bale, new THREE.MeshLambertMaterial({ map: straw() }), bales.length);
-    bales.forEach(([x, y, z, a], i) => { _o.position.set(x, y, z); _o.rotation.set(0, a, 0); _o.scale.set(1, 1, 1); _o.updateMatrix(); m.setMatrixAt(i, _o.matrix); });
-    m.castShadow = true; m.receiveShadow = true; scene.add(m);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    bales.forEach(({ x, y, z, a }, i) => { _o.position.set(x, y + 0.225, z); _o.rotation.set(0, a, 0); _o.scale.set(1, 1, 1); _o.updateMatrix(); m.setMatrixAt(i, _o.matrix); });
+    m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; scene.add(m);
+    out.bales = new Bales(m, bales, track);
   }
 
   // ------------------------------------------------------------ telegraph poles + sagging wires

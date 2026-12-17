@@ -174,7 +174,7 @@ function clearCars() {
 
 function startSession() {
   setup.close(); watch = null;
-  clearCars(); if (skids) skids.clear(); if (smoke) smoke.clear(); if (debris) debris.clear();
+  clearCars(); if (skids) skids.clear(); if (smoke) smoke.clear(); if (debris) debris.clear(); if (propsFx && propsFx.bales) propsFx.bales.reset();
   const race = prefs.mode === 'race', nAI = parseInt(prefs.ai, 10);
   world = new World(track, { mode: prefs.mode, laps: parseInt(prefs.laps, 10) });
   const def = setupDef(CARS[prefs.car] || event.car), L = track.length, rivalDef = (r) => CARS[r.car] || event.car;
@@ -325,10 +325,23 @@ function updateHUD(dt) {
   if (world.cars.length > 1) {
     const st = world.standings();
     // top ten, and your own line below them when you are further back
-    const me = st.indexOf(c), row = (x, i) => `<div class="${x === c ? 'me' : ''}">${i + 1}. ${x.name}${x.timing.best && !race ? ' · ' + fmt(x.timing.best) : ''}</div>`;
+    const me = st.indexOf(c), row = (x, i) => `<div class="${x === c ? 'me' : ''}"><span>${i + 1}. ${x.name}${x.timing.best && !race ? ' · ' + fmt(x.timing.best) : ''}</span>${healthBar(x)}</div>`;
     const sh = st.slice(0, 10).map(row).join('') + (me >= 10 ? (me > 10 ? '<div style="opacity:.5">⋮</div>' : '') + row(c, me) : '');
     if (hudCache.stand !== sh) { hudCache.stand = sh; standEl.innerHTML = sh; }
   }
+}
+
+// State of health of a car, 0..1: the worst of its bodywork (crash damage), engine (over-revving; 35% power is the
+// floor, shown as empty) and tyres (average tread wear). Drawn as a small bar, in 5% steps so the HUD isn't rebuilt
+// every frame for nothing.
+function carHealth(x) {
+  const m = x.mech, eng = (m.engineHealth - 0.35) / 0.65;
+  let wear = 0; for (const w of x.wheels) wear += w.st.wear / x.wheels.length;
+  return Math.max(0, Math.min(m.body ?? 1, eng, 1 - wear));
+}
+function healthBar(x) {
+  const h = Math.round(carHealth(x) * 20) * 5, col = h > 70 ? '#4fbf5a' : h > 40 ? '#e9b23a' : '#e04a3a';
+  return `<i class="hb" title="Car health ${h}%"><b style="width:${h}%;background:${col}"></b></i>`;
 }
 
 // lap trace for the live delta: time at every 20 m
@@ -439,7 +452,7 @@ function loop(now) {
     ctl.brake = Math.max(ctl.brake, 0.3);
     if (prefs.aTC && player.rpm > 8000) ctl.throttle = Math.min(ctl.throttle, 0.05); // assisted: hold the revs for the drop
   }
-  if (!photo.freeze) { world.advance(dt); if (skids) skids.update(world.cars); if (smoke) smoke.update(dt, world.cars, camera, renderer); if (debris) { const t0 = performance.now(); debris.update(dt, world.cars, camera, renderer); debrisMs += (performance.now() - t0 - debrisMs) * 0.05; } }
+  if (!photo.freeze) { world.advance(dt); if (skids) skids.update(world.cars); if (smoke) smoke.update(dt, world.cars, camera, renderer); if (debris) { const t0 = performance.now(); debris.update(dt, world.cars, camera, renderer); debrisMs += (performance.now() - t0 - debrisMs) * 0.05; } if (propsFx && propsFx.bales) propsFx.bales.update(dt, world.cars, debris); }
   // events
   for (const ev of world.events) {
     if (ev.type === 'start') { message('GO!', 1.5); if (audio.ready) audio.announce(); }
@@ -494,4 +507,4 @@ function loop(now) {
 
 buildMenu();
 // expose for debugging / automated checks
-window.__gridline = { get world() { return world; }, get player() { return player; }, get rig() { return rig; }, get frameMs() { return frameMs; }, get renderer() { return renderer; }, get camera() { return camera; }, get scene() { return scene; }, get audioWorklet() { return audio.worklet; }, get audio() { return audio; }, photo, get visuals() { return visuals; }, get debris() { return debris; }, get debrisMs() { return debrisMs; } };
+window.__gridline = { get world() { return world; }, get player() { return player; }, get rig() { return rig; }, get frameMs() { return frameMs; }, get renderer() { return renderer; }, get camera() { return camera; }, get scene() { return scene; }, get audioWorklet() { return audio.worklet; }, get audio() { return audio; }, photo, get visuals() { return visuals; }, get debris() { return debris; }, get bales() { return propsFx && propsFx.bales; }, get debrisMs() { return debrisMs; } };

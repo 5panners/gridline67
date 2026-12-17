@@ -23,7 +23,7 @@ export class Car {
     this.tmF = new TireModel(axleModel(def.tyres.front)); this.tmR = new TireModel(axleModel(def.tyres.rear));
     this.fuelL = opts.fuel ?? 60;
     this.assists = Object.assign({ autoClutch: true, autoBlip: true, absent: true }, opts.assists || {});
-    this.mech = { damage: opts.damage ?? true, engineHealth: 1, overRevT: 0 };
+    this.mech = { damage: opts.damage ?? true, engineHealth: 1, overRevT: 0, body: 1 };
     this.pos = new V3(); this.q = new Quat(); this.vel = new V3(); this.w = new V3();
     this.acc = new V3(); this.accBody = new V3(); this.prevVel = new V3();
     this.F = new V3(); this.T = new V3();
@@ -87,6 +87,7 @@ export class Car {
     this.vel.set(Math.cos(f.h) * speed, 0, Math.sin(f.h) * speed);
     this.w.set(0, 0, 0);
     this.locHint = -1;
+    this._v10 = null;   // a placement is not an impact (crash-damage window restarts)
     for (const w of this.wheels) {
       this.q.rotate(w.hp, _a).add(this.pos);
       const s2 = tr.surface(_a.x, _a.z, -1, w.q);
@@ -126,6 +127,16 @@ export class Car {
     let msprung = M; for (const w of this.wheels) msprung -= w.sp.unsprung;
     const q = this.q;
     q.rotate(BODY_UP, _up); q.rotate(BODY_FW, _fw); q.rotate(BODY_RT, _rt);
+    // crash damage (for the health read-out): the jolt of an impact, i.e. the change in velocity over 10 ms (which
+    // also catches car-to-car hits, applied outside this step) beyond ~8 g, which tyres, kerbs and landings don't reach
+    if (++this._dc >= 10 || !this._v10) {
+      if (this._v10 && this.mech.damage) {
+        // energy-like: a light touch (a couple of m/s) costs almost nothing, a hard hit a lot
+        const dv = Math.hypot(this.vel.x - this._v10.x, this.vel.y - this._v10.y, this.vel.z - this._v10.z) - 0.8 * this._dc * dt / 0.01;
+        if (dv > 0) this.mech.body = Math.max(0, this.mech.body - dv * dv / 500);
+      }
+      (this._v10 || (this._v10 = new V3())).set(this.vel.x, this.vel.y, this.vel.z); this._dc = 0;
+    }
     q.rotate(this.w, _wW);
     const F = this.F.set(0, -msprung * G, 0), T = this.T.set(0, 0, 0);
 
@@ -350,12 +361,19 @@ export class Car {
       // straw-bale walls: horizontal contact on the face toward the car, damped (straw gives) & grippy
       for (const b of tr.barriersAt(s.s)) {
         if (!tr.inSpan(s.s, b.s0, b.s1) || y - gy > b.h + 0.15) continue;
+        // a metre of wall whose bottom bale has been knocked out (render/bales.js, 1.02 m per bale) is open
+        if (b.open && b.open[Math.round(tr.wrapS(s.s - b.s0) / 1.02)]) continue;
         const side = this.t >= b.t ? 1 : -1, u = (s.t - b.t) * side;   // u: distance from bale centreline toward the car
         if (u >= 0.25 || u < -0.9) continue;
         const pen = Math.min(0.3, 0.25 - u), i = s.idx, bnx = tr.rx[i] * side, bnz = tr.rz[i] * side;
         _b.crossVectors(_wW, _a).add(this.vel);
         let vn = _b.x * bnx + _b.z * bnz;
         if (vn < 0) {
+          // the hardest arrival into a bale wall this frame (read and cleared by render/bales.js; no effect here)
+          if (!b.fence && -vn > (this.baleEvt ? this.baleEvt.v : 0.8)) {
+            const e = this.baleEvt || (this.baleEvt = {});
+            e.b = b; e.s = s.s; e.v = -vn; e.nx = bnx; e.nz = bnz; e.vx = this.vel.x; e.vz = this.vel.z; e.x = x; e.y = y; e.z = z;
+          }
           // velocity-level contact: cancel the approach speed at this point (restitution 0.15), using the
           // effective mass of the rigid body at the contact (r x n through the body-frame inertia)
           const I = this.def.inertia, m = this.totalMass * 0.88;

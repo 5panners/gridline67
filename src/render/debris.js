@@ -115,6 +115,22 @@ export class Debris {
   }
   clear() { for (const p of this.pools) p.clear(); this.carry.clear(); }
 
+  // a car hitting a straw-bale wall: loose straw and chaff burst out (ev from car.baleEvt, k 0..1 hit strength)
+  straw(ev, k) {
+    const n = Math.round(10 + 70 * k);
+    for (let i = 0; i < n; i++) {
+      const c = 0.75 + R() * 0.35, sp = 1 + R() * (2 + 6 * k);
+      this.solid.emit({ x: ev.x + (R() - 0.5) * 0.6, y: ev.y + R() * 0.5, z: ev.z + (R() - 0.5) * 0.6, ground: ev.y - 0.3,
+        vx: ev.vx * 0.3 + (ev.nx + (R() - 0.5) * 1.6) * sp, vy: 1 + R() * (2 + 3 * k), vz: ev.vz * 0.3 + (ev.nz + (R() - 0.5) * 1.6) * sp,
+        r: 0.62 * c, g: 0.48 * c, b: 0.2 * c, size: 0.02 + R() * 0.03, life: 2.5 + R() * 3, bounce: 0.1, drag: 2.2, grav: 0.45 });
+    }
+    for (let i = 0; i < Math.round(2 + 6 * k); i++) {
+      this.dust.emit({ x: ev.x + (R() - 0.5) * 0.8, y: ev.y + 0.2, z: ev.z + (R() - 0.5) * 0.8, ground: ev.y - 0.3,
+        vx: ev.nx * (0.5 + R()), vy: 0.3 + R() * 0.6, vz: ev.nz * (0.5 + R()),
+        r: 0.5, g: 0.43, b: 0.27, size: 0.6 + R() * 0.4, grow: 2 + R() * 1.5, life: 1.8 + R() * 1.6, alpha: 0.12 + 0.2 * k, drag: 1.5, grav: -0.01, bounce: 0 });
+    }
+  }
+
   update(dt, cars, camera, renderer, track) {
     dt = Math.min(dt, 0.05);
     const cp = camera.position;
