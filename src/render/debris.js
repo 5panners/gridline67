@@ -129,6 +129,22 @@ export class Debris {
         r: 0.06, g: 0.055, b: 0.05, size: 0.015 + R() * 0.02, life: 20 + R() * 20, bounce: 0.3, drag: 0.4 });
   }
 
+  // a car hitting a brick building: broken brick and mortar thrown back off the face, and a cloud of brick dust
+  bricks(ev) {
+    const k = Math.min(1, ev.v / 20), n = Math.round(8 + 60 * k);
+    for (let i = 0; i < n; i++) {
+      const c = 0.8 + R() * 0.3, mortar = R() < 0.2, sp = 1 + R() * (1.5 + 6 * k);
+      this.solid.emit({ x: ev.x + (R() - 0.5) * 0.5, y: ev.y + R() * 0.6, z: ev.z + (R() - 0.5) * 0.5, ground: ev.y - 0.35,
+        vx: ev.vx * 0.15 + (ev.nx * 0.8 + (R() - 0.5) * 1.4) * sp, vy: 0.8 + R() * (1.5 + 3 * k), vz: ev.vz * 0.15 + (ev.nz * 0.8 + (R() - 0.5) * 1.4) * sp,
+        r: (mortar ? 0.55 : 0.42) * c, g: (mortar ? 0.52 : 0.15) * c, b: (mortar ? 0.47 : 0.1) * c, size: mortar ? 0.02 + R() * 0.02 : 0.04 + R() * 0.07,
+        life: 30 + R() * 30, bounce: 0.25, drag: 0.3 });
+    }
+    for (let i = 0; i < Math.round(3 + 8 * k); i++)
+      this.dust.emit({ x: ev.x + (R() - 0.5) * 0.8, y: ev.y + 0.3, z: ev.z + (R() - 0.5) * 0.8, ground: ev.y - 0.35,
+        vx: ev.nx * (0.5 + R()), vy: 0.3 + R() * 0.7, vz: ev.nz * (0.5 + R()),
+        r: 0.5, g: 0.36, b: 0.3, size: 0.6 + R() * 0.5, grow: 2.2 + R() * 1.5, life: 2 + R() * 2, alpha: 0.15 + 0.25 * k, drag: 1.5, grav: -0.01, bounce: 0 });
+  }
+
   // a car hitting a straw-bale wall: loose straw and chaff burst out (ev from car.baleEvt, k 0..1 hit strength)
   straw(ev, k) {
     const n = Math.round(10 + 70 * k);
@@ -149,6 +165,7 @@ export class Debris {
     dt = Math.min(dt, 0.05);
     const cp = camera.position;
     for (const c of cars) {
+      if (c.wallEvt) { if ((c.pos.x - cp.x) ** 2 + (c.pos.z - cp.z) ** 2 < RANGE2) this.bricks(c.wallEvt); c.wallEvt = null; }
       if ((c.pos.x - cp.x) ** 2 + (c.pos.z - cp.z) ** 2 > RANGE2) { c.sparkFn = 0; continue; }
       let cr = this.carry.get(c); if (!cr) { cr = new Float32Array(16); this.carry.set(c, cr); }
       const q = c.q, fx = 1 - 2 * (q.y * q.y + q.z * q.z), fz = 2 * (q.x * q.z - q.w * q.y), sp = c.speed;

@@ -410,6 +410,30 @@ export class Car {
         F.add(_c); _d.crossVectors(_a, _c); T.add(_d);
         imp += fn * dt; this.baleHit = (this.baleHit || 0) + fn * dt;
       }
+      // buildings (pit counter, garages): horizontal contact on the nearest face. The outer 0.3 m of brickwork
+      // crumbles (the force it can take is limited, so it soaks up some of the hit); past that it is solid.
+      for (const k of tr.blocks) {
+        if (!tr.inSpan(s.s, k.s0, k.s1) || s.t < k.t0 || s.t > k.t1 || y - gy > k.h) continue;
+        const d0 = tr.wrapS(s.s - k.s0), d1 = (k.s1 - k.s0) - d0, e0 = s.t - k.t0, e1 = k.t1 - s.t, m = Math.min(d0, d1, e0, e1), i = s.idx;
+        const fx = Math.cos(tr.hd[i]), fz = Math.sin(tr.hd[i]);
+        const bnx = m === d0 ? -fx : m === d1 ? fx : m === e0 ? -tr.rx[i] : tr.rx[i], bnz = m === d0 ? -fz : m === d1 ? fz : m === e0 ? -tr.rz[i] : tr.rz[i];
+        _b.crossVectors(_wW, _a).add(this.vel);
+        const vn = _b.x * bnx + _b.z * bnz;
+        if (vn < 0) {
+          if (-vn > (this.wallEvt ? this.wallEvt.v : 3)) { const e = this.wallEvt || (this.wallEvt = {}); e.v = -vn; e.nx = bnx; e.nz = bnz; e.vx = this.vel.x; e.vz = this.vel.z; e.x = x; e.y = y; e.z = z; }
+          const I = this.def.inertia, mm = this.totalMass * 0.88, AM = 0.35;
+          _h.set(_a.x, 0, _a.z); _e.set(0, _a.z * bnx - _a.x * bnz, 0);
+          this.q.invRotate(_e, _f); _f.x /= I.roll; _f.y /= I.yaw; _f.z /= I.pitch;
+          this.q.rotate(_f, _c); _g.crossVectors(_c, _h);
+          const kk = 1 / mm + AM * (_g.x * bnx + _g.z * bnz);
+          let j = -1.1 * vn / kk;
+          if (m < 0.3) j = Math.min(j, 220000 * dt);   // crumbling brick: at most ~220 kN at any one point
+          this.vel.x += bnx * j / mm; this.vel.z += bnz * j / mm;
+          this.w.x += AM * _f.x * j; this.w.y += AM * _f.y * j; this.w.z += AM * _f.z * j;
+          this.q.rotate(this.w, _wW); imp += j;
+        }
+        if (m > 0.3) { const c = Math.min(0.05, (m - 0.3) * 0.2); this.pos.x += bnx * c; this.pos.z += bnz * c; }
+      }
       if (gy - y <= 0) continue;
       // true local surface normal (banks, crests), penetration measured along it and capped so a deep
       // landing can't produce an explosive spring force

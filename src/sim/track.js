@@ -175,6 +175,10 @@ export class Track {
       else list.push({ s0: 0, s1: this.length, t, h: 1.2, fence: true });
     }
     this.barriers = list;
+    // solid buildings at the roadside, as (s, t) rectangles: the pit counter and garage block. Hit from any side,
+    // their faces push only horizontally; the outer brickwork crumbles under a hard hit (car.js)
+    const ps = this.pitSide, tIn = ps * (21.5 - 0.37), tOut = ps * 29;
+    this.blocks = [{ s0: this.length - this.pitBefore, s1: this.length + this.pitAfter, t0: Math.min(tIn, tOut), t1: Math.max(tIn, tOut), h: 3.4 }];
     // 10 m bins for fast lookup
     const nb = Math.ceil(this.length / 10); this.barrierBins = Array.from({ length: nb }, () => []);
     for (const b of list) for (let s = Math.floor(b.s0 / 10) * 10; s <= b.s1 + 10; s += 10) {
@@ -228,7 +232,7 @@ export class Track {
   // Earth bank cross-section beyond the boundary: rise, crest for spectators, fall away
   bankProfile(a, side, s) {
     if (a <= 0) return 0;
-    if (side === this.pitSide && this.inPits(s)) return Math.min(1.05, a * 3); // pit counter wall
+    if (side === this.pitSide && this.inPits(s)) return 0;   // pit counter & garages: solid blocks (this.blocks), not a ground step
     if (a < 2.2) return a * 1.1;
     if (a < 5.5) return 2.42;
     if (a < 10) return 2.42 * (1 - smoothstep(5.5, 10, a));

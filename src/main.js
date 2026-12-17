@@ -404,8 +404,8 @@ function starterPanel(dt) {
   if (race && world.raceState === 'countdown') { st = world.raceClock > 4 ? 'idle' : 'raised'; cap = world.raceClock > 4 ? 'The starter takes his place' : 'Union flag raised'; }
   else if (race && startedAt != null && simTime - startedAt < 3) { st = 'drop'; cap = 'Flag drops — they\'re away!'; }
   else if (race && world.finishOrder.length && (simTime < flagUntil || world.finishOrder.length < world.cars.length)) { st = 'chequer'; cap = `Chequered flag — ${world.finishOrder[world.finishOrder.length - 1].name}`; }
-  starter.set(st); starter.update(dt);
   const show = hudOn && !photo.freeze && race && (world.raceState === 'countdown' || st === 'drop' || (st === 'chequer' && simTime < flagUntil));
+  starter.set(st); if (!photo.freeze) starter.update(dt, world.cars, camera.position, show);
   starterEl.classList.toggle('hidden', !show);
   if (!show) return;
   setText('starterCap', cap);
@@ -562,4 +562,4 @@ function loop(now) {
 
 buildMenu();
 // expose for debugging / automated checks
-window.__gridline = { get world() { return world; }, get player() { return player; }, get rig() { return rig; }, get frameMs() { return frameMs; }, get renderer() { return renderer; }, get camera() { return camera; }, get scene() { return scene; }, get audioWorklet() { return audio.worklet; }, get audio() { return audio; }, photo, get visuals() { return visuals; }, get debris() { return debris; }, get bales() { return propsFx && propsFx.bales; }, get debrisMs() { return debrisMs; } };
+window.__gridline = { get world() { return world; }, get player() { return player; }, get rig() { return rig; }, get frameMs() { return frameMs; }, get renderer() { return renderer; }, get camera() { return camera; }, get scene() { return scene; }, get audioWorklet() { return audio.worklet; }, get audio() { return audio; }, photo, get visuals() { return visuals; }, get debris() { return debris; }, get bales() { return propsFx && propsFx.bales; }, get starter() { return starter; }, get debrisMs() { return debrisMs; } };
