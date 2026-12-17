@@ -118,6 +118,11 @@ function collect(node, ref, skip = null) {
   walk(node); return out;
 }
 
+// The driver's head (open-face helmet, face, goggles) as [geo, materialKey] in model space, centred on the
+// helmet: shared with the Lotus so both drivers wear the same kit.
+export const HELMET_CENTRE = [0, 0.79, -0.1];
+export function driverHeadParts() { return collect(SRC.getObjectByName('F312_Head'), SRC); }
+
 // ------------------------------------------------------------------ the parts list
 // Returns { stat: [[geo, matKey]], wheels: {FL:{spin:[], fixed:[]}, …}, steer: {matrix, parts, wrists}, shoulders, elbows,
 //           helmet: [[geo, key]], mirrors: [pos], dash: {matrix, faceZ, gauges}, dashGeo, decals }

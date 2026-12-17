@@ -11,7 +11,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js';
 import { roundel, tachFace, smallGauge } from './textures.js';
 import glb from '../assets/lotus49.glb';
-import { buildFerrari, FER, loadFerrariModel } from './ferrari312.js';
+import { buildFerrari, FER, loadFerrariModel, driverHeadParts, HELMET_CENTRE } from './ferrari312.js';
 import { addFarModel, updateLod, lodReady } from './carlod.js';
 
 const MODEL = { zF: 1.2065, yF: 0.303, rF: 0.302, rR: 0.333 };
@@ -29,6 +29,7 @@ export async function loadCarModel(renderer) {
   const gltf = await loader.parseAsync(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '');
   const scene = gltf.scene; scene.updateMatrixWorld(true);
   tightenGrip(scene);
+  swapLotusHead(scene);
   const env = makeEnv(renderer);
   const mats = {};
   scene.traverse(o => {
@@ -42,6 +43,39 @@ export async function loadCarModel(renderer) {
   P.tex = { tach: tachFace(), oil: smallGauge('OIL', ['0', '25', '50', '75', '100']), water: smallGauge('WATER', ['40', '60', '80', '100', '120']),
     fuel: smallGauge('FUEL', ['E', '', '½', '', 'F']), amps: smallGauge('AMPS', ['-30', '', '0', '', '+30']) };
   return P;
+}
+
+// Give the Lotus driver the same open-face helmet and wraparound goggles as the Ferrari driver: the modelled
+// helmet, face, scarf and goggles go, and the shared head is fitted to the Lotus helmet's size and place.
+// The goggle and strap meshes also hold harness parts lower down, so only their triangles above the
+// shoulders are dropped. Done once on the source scene, so the player's car and the merged rivals both get it.
+function swapLotusHead(scene) {
+  const root = scene.getObjectByName('L49_Root'), head = scene.getObjectByName('L49_DriverHead'); if (!root || !head) return;
+  const DROP = new Set(['L49_Helmet', 'L49_HelmetBand', 'L49_Lens', 'L49_Peak', 'L49_Skin', 'L49_Scarf']), TRIM = new Set(['L49_Goggle', 'L49_Strap']);
+  const mats = {}, gone = [], toRoot = new THREE.Matrix4(), rootInv = new THREE.Matrix4().copy(root.matrixWorld).invert(), v = new THREE.Vector3();
+  head.traverse(o => {
+    if (!o.isMesh) return; const n = o.material.name; mats[n] = o.material;
+    if (DROP.has(n)) { gone.push(o); return; }
+    if (!TRIM.has(n)) return;
+    const g = o.geometry, pos = g.attributes.position, idx = g.index ? g.index.array : [...Array(pos.count).keys()], keep = [];
+    toRoot.multiplyMatrices(rootInv, o.matrixWorld);
+    for (let i = 0; i < idx.length; i += 3) {
+      let y = 0; for (let k = 0; k < 3; k++) y += v.fromBufferAttribute(pos, idx[i + k]).applyMatrix4(toRoot).y;
+      if (y / 3 < 0.655) keep.push(idx[i], idx[i + 1], idx[i + 2]);
+    }
+    o.geometry = g.clone(); o.geometry.setIndex(keep);
+  });
+  for (const o of gone) o.parent.remove(o);
+  const MAP = { helmet: 'L49_Helmet', paint: 'L49_HelmetBand', skin: 'L49_Skin', black: 'L49_Goggle', leather: 'L49_Goggle', lens: 'L49_Lens' };
+  const [cx, cy, cz] = HELMET_CENTRE, k = 0.96;
+  const fit = new THREE.Matrix4().copy(head.matrixWorld).invert().multiply(root.matrixWorld)
+    .multiply(new THREE.Matrix4().makeTranslation(0, 0.75, -0.11)).multiply(new THREE.Matrix4().makeScale(k, k, k)).multiply(new THREE.Matrix4().makeTranslation(-cx, -cy, -cz));
+  for (const [geo, key] of driverHeadParts()) {
+    const mat = mats[MAP[key]] || mats.L49_Goggle; if (!mat) continue;
+    const g = geo.clone(); g.applyMatrix4(fit);
+    const m = new THREE.Mesh(g, mat); m.name = 'L49_DriverHead_New_' + key; head.add(m);
+  }
+  scene.updateMatrixWorld(true);
 }
 
 // Close the driver's hands around the rim: glove vertices near the rim are pulled toward the rim's
