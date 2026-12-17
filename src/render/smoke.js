@@ -16,7 +16,7 @@ export class TyreSmoke {
     g.setAttribute('position', this.aPos); g.setAttribute('aSize', this.aSize); g.setAttribute('aAlpha', this.aAlpha);
     g.setAttribute('aRot', new THREE.BufferAttribute(this.rot, 1));
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: puffTexture() }, uScale: { value: 500 }, uColor: { value: new THREE.Color(0.86, 0.86, 0.88) },
+      uniforms: { map: { value: puffTexture() }, uScale: { value: 500 }, uColor: { value: new THREE.Color(0.6, 0.6, 0.62) },
         fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 } },
       vertexShader: `
         attribute float aSize; attribute float aAlpha; attribute float aRot;
@@ -56,7 +56,7 @@ export class TyreSmoke {
     this.vel[p] = vx + (Math.random() - 0.5) * 1.6; this.vel[p + 1] = vy + 0.5 + Math.random() * 0.7; this.vel[p + 2] = vz + (Math.random() - 0.5) * 1.6;
     this.y0[i] = y; this.age[i] = 0; this.life[i] = 1.6 + Math.random() * 1.6;
     this.size0[i] = 0.7 + Math.random() * 0.45; this.grow[i] = 1.3 + Math.random() * 1.0;
-    this.a0[i] = Math.min(0.62, 0.22 + 0.45 * strength) * (0.75 + Math.random() * 0.25);
+    this.a0[i] = Math.min(0.38, 0.13 + 0.28 * strength) * (0.75 + Math.random() * 0.25);
     this.rot[i] = Math.random() * 6.283;
   }
 
