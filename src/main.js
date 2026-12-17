@@ -12,6 +12,7 @@ import { buildCar, buildCockpit, syncCar, loadCarModel } from './render/carmodel
 import { SkidMarks } from './render/skidmarks.js';
 import { TyreSmoke } from './render/smoke.js';
 import { Debris } from './render/debris.js';
+import { Starter } from './render/starter.js';
 import { CameraRig, VIEWS } from './render/cameras.js';
 import { AudioSystem } from './audio/audio.js';
 import { Input } from './ui/input.js';
@@ -103,7 +104,7 @@ function readMenu() {
 
 // ------------------------------------------------------------------ renderer & scene
 let renderer, scene, camera, rig, track, world, built = null, builtQuality = null;
-let debrisMs = 0, unitsNow = null;   // unitsNow: units switched with U (not saved)
+let debrisMs = 0, unitsNow = null, starter = null, startedAt = null, flagUntil = 0;   // unitsNow: units switched with U (not saved)
 let skids = null, smoke = null, debris = null, player = null, playerVis = null, cockpit = null, visuals = [], mirrorRT = null, mirrorCam = null;
 let paused = false, running = false, hudOn = true, teleOn = false, lastT = 0, simTime = 0;
 let msgUntil = 0, finishShown = false, frameMs = 16, propsFx = null, skyFx = null, structures = null, crowd = null;
@@ -137,6 +138,7 @@ async function buildWorld(Q) {
   tm.finishBoards();
   await progress(0.68, 'Parking the spectators\' cars and planting trees');
   propsFx = buildProps(scene, track, structures, Q);
+  starter = new Starter(scene, track);
   await progress(0.82, 'Seating 120,000 spectators');
   crowd.build(scene);
   await progress(0.9, 'Warming the Cosworth');
@@ -175,7 +177,7 @@ function clearCars() {
 
 function startSession() {
   setup.close(); watch = null;
-  clearCars(); if (skids) skids.clear(); if (smoke) smoke.clear(); if (debris) debris.clear(); if (propsFx && propsFx.bales) propsFx.bales.reset();
+  clearCars(); if (skids) skids.clear(); if (smoke) smoke.clear(); if (debris) debris.clear(); startedAt = null; flagUntil = 0; if (starter) starter.set('idle'); if (propsFx && propsFx.bales) propsFx.bales.reset();
   const race = prefs.mode === 'race', nAI = parseInt(prefs.ai, 10);
   world = new World(track, { mode: prefs.mode, laps: parseInt(prefs.laps, 10) });
   world.failRate = parseFloat(prefs.failRate) || 0; fails.length = 0;
@@ -393,6 +395,32 @@ function showResults() {
   $('results').classList.remove('hidden');
 }
 
+// ------------------------------------------------------------------ the starter (flag start, chequered flag)
+const starterEl = $('starterCam'), starterCap = $('starterCap'), _ss = new THREE.Vector2();
+function starterPanel(dt) {
+  if (!starter) return;
+  const race = world.mode === 'race';
+  let st = 'idle', cap = '';
+  if (race && world.raceState === 'countdown') { st = world.raceClock > 4 ? 'idle' : 'raised'; cap = world.raceClock > 4 ? 'The starter takes his place' : 'Union flag raised'; }
+  else if (race && startedAt != null && simTime - startedAt < 3) { st = 'drop'; cap = 'Flag drops — they\'re away!'; }
+  else if (race && world.finishOrder.length && (simTime < flagUntil || world.finishOrder.length < world.cars.length)) { st = 'chequer'; cap = `Chequered flag — ${world.finishOrder[world.finishOrder.length - 1].name}`; }
+  starter.set(st); starter.update(dt);
+  const show = hudOn && !photo.freeze && race && (world.raceState === 'countdown' || st === 'drop' || (st === 'chequer' && simTime < flagUntil));
+  starterEl.classList.toggle('hidden', !show);
+  if (!show) return;
+  setText('starterCap', cap);
+  // draw the close-up into the panel's rectangle (CSS pixels; three.js scales by the pixel ratio)
+  renderer.getSize(_ss);
+  const r = starterEl.getBoundingClientRect(), cv = renderer.domElement.getBoundingClientRect();
+  const x = r.left - cv.left + 3, w = r.width - 6, h = r.height - 6, y = _ss.y - (r.top - cv.top + 3) - h;
+  starter.cam.aspect = w / h; starter.cam.updateProjectionMatrix();
+  const sm = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+  renderer.setScissorTest(true); renderer.setScissor(x, y, w, h); renderer.setViewport(x, y, w, h);
+  renderer.render(scene, starter.cam);
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, _ss.x, _ss.y);
+  renderer.shadowMap.autoUpdate = sm;
+}
+
 // ------------------------------------------------------------------ engine failures (bots)
 const fails = [];   // { car, kind, t } for the smoke that follows a failure
 function engineFailure(car, kind) {
@@ -479,10 +507,11 @@ function loop(now) {
   if (!photo.freeze) { world.advance(dt); if (skids) skids.update(world.cars); if (smoke) smoke.update(dt, world.cars, camera, renderer); if (debris) { const t0 = performance.now(); debris.update(dt, world.cars, camera, renderer); debrisMs += (performance.now() - t0 - debrisMs) * 0.05; } if (propsFx && propsFx.bales) propsFx.bales.update(dt, world.cars, debris); if (smoke) failureSmoke(dt); }
   // events
   for (const ev of world.events) {
-    if (ev.type === 'start') { message('GO!', 1.5); if (audio.ready) audio.announce(); }
+    if (ev.type === 'start') { message('GO!', 1.5); if (audio.ready) audio.announce(); startedAt = simTime; }
     else if (ev.type === 'best' && ev.car === player) message('Best lap ' + fmt(ev.time), 3);
     else if (ev.type === 'lap' && ev.car === player && world.mode === 'race' && player.timing.lap === world.raceLaps) message('Last lap', 2);
     else if (ev.type === 'finish' && ev.car === player) { message('Chequered flag!', 4); }
+    if (ev.type === 'finish') flagUntil = Math.max(flagUntil, simTime + (ev.car === player ? 6 : world.finishOrder.length === 1 ? 8 : 3));
     else if (ev.type === 'failure') engineFailure(ev.car, ev.kind);
   }
   world.events.length = 0;
@@ -524,6 +553,7 @@ function loop(now) {
     renderer.shadowMap.autoUpdate = sm; cockpit.group.visible = rig.view === 'cockpit'; playerVis.helmet.visible = hv;
   }
   renderer.render(scene, camera);
+  starterPanel(dt);
   if (audio.ready) audio.update(dt, camera, rig.vel, player, watch ? 'tv' : rig.view, world, crowd.zones, structures.pa);   // watching a rival: your engine is heard from outside
   tuner.update();
   if (hudOn) updateHUD(dt);
