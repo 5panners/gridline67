@@ -2,7 +2,7 @@
 // Nissen huts, runways, marshal posts, paddock transporters.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { planks, corrugated, concrete, brick, scoreboard, adBoard, textBoard, rand } from './textures.js';
+import { planks, corrugated, concrete, brick, scoreboard, adBoard, textBoard, bridgeAd, rand } from './textures.js';
 
 // Collect geometry per material, merge at the end (few draw calls)
 export class Batch {
@@ -155,23 +155,82 @@ export function buildStructures(scene, track, tm, crowd, Q) {
   }
   occ(-70, sbT, 20);
 
-  // ------------------------------------------------------------ footbridge with newspaper banner
-  const bs = 120, bh = 5.4;
-  B.add('steel', placeAt(box(2.2, 0.6, 2 * track.boundary - 4, 0, bh, 0), track, bs, 0));
-  for (const side of [-1, 1]) {
-    B.add('steel', placeAt(box(0.5, bh, 0.5, -0.8, 0, side * (half + 4)), track, bs, 0, 0, 0, track.centreHeight(bs)));
-    B.add('steel', placeAt(box(0.5, bh, 0.5, 0.8, 0, side * (half + 4)), track, bs, 0, 0, 0, track.centreHeight(bs)));
-    B.add('wood', placeAt(box(3, bh + 1.2, 3, 0, 0, side * (track.boundary - 3)), track, bs, 0, 0, 0, track.centreHeight(bs)));
-  }
+  // ------------------------------------------------------------ footbridge with advertising girders
+  // A big riveted-steel footbridge just past the pits: two deep plate girders carrying painted posters on both faces,
+  // lattice piers behind the bale walls either side of the road, and a stair tower on each bank. Built in the track
+  // frame at s = bs (x along the track, y up from the centre-line height, z = t across it), then placed once.
   {
-    const tx = adBoard(3, 2048, 256);
-    for (const dir of [-1, 1]) {
-      const g = new THREE.PlaneGeometry(2 * half + 8, 1.6); g.rotateY(dir > 0 ? Math.PI / 2 : -Math.PI / 2);
-      g.translate(dir * 1.15, bh + 0.3 + 0.8, 0);
-      const m = new THREE.Mesh(placeAt(g, track, bs, 0, 0, 0, track.centreHeight(bs)), new THREE.MeshLambertMaterial({ map: tx }));
-      scene.add(m);
+    const bs = 120, cy = track.centreHeight(bs), hd = 7.8;                 // deck top, m above the road
+    const W = 3.4, gx = W / 2 + 0.15, gTop = hd + 1.3, gBot = hd - 3.0;   // girder planes and their top/bottom
+    const tw = track.boundary + 6, span = 2 * tw;                         // girders run out to the stair towers
+    const piers = half + 4.6, gh = gTop - gBot;
+    const parts = { bridge: [], deck: [], steel: [], conc: [] };
+    const add = (k, g) => parts[k].push(g);
+    const slab = (w, h, d, x, y, z) => box(w, h, d, x, y, z);
+    // deck, cross girders under it, girder webs and flanges
+    add('deck', slab(W, 0.3, span, 0, hd - 0.3, 0));
+    for (let z = -tw; z <= tw + 0.01; z += 2.5) add('bridge', slab(W + 0.3, 0.35, 0.22, 0, hd - 0.65, z));
+    for (const sx of [-1, 1]) {
+      add('bridge', slab(0.16, gh, span, sx * gx, gBot, 0));                              // web plate
+      add('bridge', slab(0.5, 0.14, span + 0.4, sx * gx, gTop - 0.14, 0));               // top flange
+      add('bridge', slab(0.5, 0.18, span + 0.4, sx * gx, gBot, 0));                      // bottom flange
+      for (let z = -tw; z <= tw + 0.01; z += 2.5) add('bridge', slab(0.36, gh - 0.3, 0.14, sx * (gx + 0.06), gBot + 0.17, z));   // stiffeners
+      add('steel', slab(0.06, 0.06, span, sx * (gx - 0.25), hd + 1.0, 0));                 // inner handrail
     }
-    for (let k = 0; k < 40; k++) { const p = track.pointAt(bs + (rand() - 0.5) * 1.4, (rand() - 0.5) * (2 * track.boundary - 8), {}); crowd.add(p.x, track.centreHeight(bs) + bh + 0.6, p.z, 1, 1); }
+    // lattice piers behind the bale walls: two legs each, X-braced
+    const brace = (x, y0, y1, z0, z1, k = 'bridge', th = 0.14) => {
+      const len = Math.hypot(y1 - y0, z1 - z0), g = new THREE.BoxGeometry(th, len, th);
+      g.rotateX(Math.atan2(z1 - z0, y1 - y0)); g.translate(x, (y0 + y1) / 2, (z0 + z1) / 2); add(k, g);
+    };
+    for (const sz of [-1, 1]) {
+      const z = sz * piers;
+      add('conc', slab(W + 1.6, 0.6, 2.2, 0, -0.4, z));
+      for (const sx of [-1, 1]) add('bridge', slab(0.5, gBot + 0.4, 0.5, sx * gx, -0.2, z));
+      for (let y = 0.3; y < gBot - 0.5; y += 2.2) { const y1 = Math.min(gBot, y + 2.2); const g1 = new THREE.BoxGeometry(2 * gx, 0.14, 0.14); g1.translate(0, y, z); add('bridge', g1);
+        for (const d of [-1, 1]) { const len = Math.hypot(2 * gx, y1 - y), g = new THREE.BoxGeometry(len, 0.12, 0.12); g.rotateZ(d * Math.atan2(y1 - y, 2 * gx)); g.translate(0, (y + y1) / 2, z); add('bridge', g); } }
+    }
+    // stair towers on the banks: four corner posts, braced, a dog-leg stair of four flights and a landing at deck level
+    for (const sz of [-1, 1]) {
+      const zc = sz * (tw - 1.6), p = track.pointAt(bs, zc, {}), gy = track.heightAtST(bs, zc, p.x, p.z) - cy, H = hd - gy;
+      const tx = 3.2, tz = 1.6;   // half sizes of the tower footprint (along / across the track)
+      add('conc', slab(2 * tx + 0.8, 0.5, 2 * tz + 0.8, 0, gy - 0.3, zc));
+      for (const ax of [-1, 1]) for (const az of [-1, 1]) add('bridge', slab(0.3, H + 1.25, 0.3, ax * tx, gy, zc + az * tz));
+      for (const ax of [-1, 1]) for (let y = gy + 2; y < hd - 0.5; y += 2.6) brace(ax * tx, y, Math.min(hd, y + 2.6), zc - tz, zc + tz);
+      add('deck', slab(2 * tx, 0.25, 2 * tz, 0, hd - 0.25, zc));                    // top landing
+      add('steel', slab(2 * tx, 0.06, 0.06, 0, hd + 1.0, zc + sz * tz));             // its outer rail
+      const n = 4, rise = H / n, run = 2 * tx - 1.4;
+      for (let f = 0; f < n; f++) {
+        const y0 = gy + f * rise, dir = f % 2 ? -1 : 1, x0 = -dir * run / 2, zf = zc + (f % 2 ? -1 : 1) * tz * 0.5, steps = Math.ceil(rise / 0.19);
+        for (let k = 0; k < steps; k++) add('deck', slab(run / steps + 0.02, 0.08, tz - 0.1, x0 + dir * (k + 0.5) * run / steps, y0 + (k + 1) * rise / steps - 0.08, zf));
+        const len = Math.hypot(run, rise), ang = Math.atan2(rise, run);
+        for (const e of [-1, 1]) {   // stringers and handrails
+          const g = new THREE.BoxGeometry(len, 0.25, 0.08); g.rotateZ(dir * ang); g.translate(0, y0 + rise / 2 - 0.1, zf + e * (tz - 0.1) / 2); add('bridge', g);
+          const r = new THREE.BoxGeometry(len, 0.05, 0.05); r.rotateZ(dir * ang); r.translate(0, y0 + rise / 2 + 0.95, zf + e * (tz - 0.1) / 2); add('steel', r);
+        }
+        if (f < n - 1) add('deck', slab(1.4, 0.2, 2 * tz, dir * (tx - 0.7), y0 + rise - 0.2, zc));   // half landing
+      }
+      occ(bs, zc, 9);
+    }
+    mats.bridge = new THREE.MeshLambertMaterial({ color: 0x55655c });   // painted steel
+    mats.deck = mats.conc;
+    for (const [k, list] of Object.entries(parts)) for (const g of list) B.add(k, placeAt(g, track, bs, 0, 0, 0, cy));
+    // the posters: three panels on each face, the big one over the road
+    const pH = gh - 0.55, pY = gBot + 0.3 + pH / 2, cW = 2 * piers - 1.0, sW = tw - piers - 1.0;
+    const faces = [[-1, ['regal', 'clarion', 'kestrel']], [1, ['armada', 'sovereign', 'hartleys']]];   // -1 faces the cars approaching
+    for (const [dir, keys] of faces) {
+      // viewer's right runs along +t on the face cars approach (normal -x), along -t on the other
+      const r = dir < 0 ? 1 : -1;
+      [[keys[0], -1, sW], [keys[1], 0, cW], [keys[2], 1, sW]].forEach(([key, u, w]) => {
+        const g = new THREE.PlaneGeometry(w, pH); g.rotateY(dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+        const off = u === 0 ? 0 : u * (piers + sW / 2 + 0.5);
+        g.translate(dir * (gx + 0.3), pY, r * off);
+        const ratio = w / pH, tw2 = 2048, th2 = Math.round(Math.min(512, Math.max(160, tw2 / ratio)));
+        const m = new THREE.Mesh(placeAt(g, track, bs, 0, 0, 0, cy), new THREE.MeshLambertMaterial({ map: bridgeAd(key, tw2, th2) }));
+        m.receiveShadow = true; scene.add(m);
+      });
+    }
+    // spectators along the deck and on the stairs' top landings
+    for (let k = 0; k < 70; k++) { const z = (rand() - 0.5) * (span - 4), p = track.pointAt(bs + (rand() - 0.5) * 1.6, z, {}); crowd.add(p.x, cy + hd, p.z, 1, 1); }
   }
 
   // ------------------------------------------------------------ airfield: hangars, control tower, Nissen huts

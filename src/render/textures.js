@@ -308,3 +308,74 @@ export function scoreboard() {
   x.fillStyle = '#f4f0e4'; x.fillRect(40, 100, 140, 110); x.fillStyle = '#111'; x.font = 'bold 90px Arial'; x.fillText('12', 110, 188);
   return tex(c);
 }
+
+// ---------------------------------------------------------------- footbridge posters
+// Big painted panels for the girders of the footbridge: fictional brands, laid out like 1960s hoarding posters with a
+// simple emblem drawn beside the name. One texture per panel.
+const BRIDGE_ADS = {
+  clarion: { t: 'The Daily Clarion', s: 'FIRST WITH THE RACING NEWS · EVERY MORNING · 4d', bg: '#f1ead6', fg: '#111111', ac: '#b3121b', band: '#b3121b', bandFg: '#f1ead6', style: 'serif', icon: 'paper' },
+  regal: { t: 'REGAL', s: 'MOTOR SPIRIT · POWER WITH A CROWN', bg: '#c8102e', fg: '#ffffff', ac: '#ffd200', style: 'block', icon: 'crown', sun: '#d92a3e' },
+  kestrel: { t: 'KESTREL', s: 'SPARKING PLUGS · FIRE FIRST TIME', bg: '#123d8f', fg: '#ffd200', ac: '#ffffff', style: 'italic', icon: 'plug' },
+  sovereign: { t: 'SOVEREIGN', s: 'OFFICIAL TIMEKEEPERS · SWISS PRECISION SINCE 1891', bg: '#0c1f44', fg: '#d9b45a', ac: '#ffffff', band: '#d9b45a', bandFg: '#0c1f44', style: 'serif', icon: 'clock' },
+  hartleys: { t: "Hartley's", s: "BEST BITTER · THE DRIVER'S REWARD", bg: '#5a2d14', fg: '#f3e3c3', ac: '#d6a23b', style: 'script', icon: 'pint' },
+  armada: { t: 'ARMADA', s: 'MOTOR OIL · KEEPS YOUR ENGINE YOUNG', bg: '#0a6b3d', fg: '#ffffff', ac: '#e63223', style: 'block', icon: 'can', sun: '#11784a' },
+};
+const FAM = { serif: '"Didot","Bodoni 72","Times New Roman",Georgia,serif', script: '"Snell Roundhand","Brush Script MT","Apple Chancery",cursive', sans: '"Gill Sans","Gill Sans MT","Futura","Arial Black",Impact,sans-serif' };
+function emblem(x, kind, cx, cy, r, b) {
+  x.save(); x.translate(cx, cy); x.lineJoin = 'round';
+  const fill = (c) => { x.fillStyle = c; x.fill(); };
+  if (kind === 'crown') {
+    x.beginPath(); x.moveTo(-r, r * 0.55); x.lineTo(-r, -r * 0.35); x.lineTo(-r * 0.5, r * 0.05); x.lineTo(0, -r * 0.65); x.lineTo(r * 0.5, r * 0.05); x.lineTo(r, -r * 0.35); x.lineTo(r, r * 0.55); x.closePath(); fill(b.ac);
+    for (const px of [-r, 0, r]) { x.beginPath(); x.arc(px, px ? -r * 0.42 : -r * 0.72, r * 0.13, 0, 7); fill(b.ac); }
+    x.fillStyle = b.bg; x.fillRect(-r * 0.85, r * 0.25, r * 1.7, r * 0.12);
+  } else if (kind === 'plug') {
+    x.rotate(-0.5); x.fillStyle = '#f4f1e8'; x.fillRect(-r * 0.22, -r, r * 0.44, r * 1.05);              // porcelain
+    x.fillStyle = b.ac; for (let i = 0; i < 4; i++) x.fillRect(-r * 0.26, -r * 0.85 + i * r * 0.2, r * 0.52, r * 0.06);
+    x.fillStyle = '#9aa0a6'; x.fillRect(-r * 0.32, r * 0.05, r * 0.64, r * 0.35); x.fillStyle = '#6d737a'; x.fillRect(-r * 0.16, r * 0.4, r * 0.32, r * 0.45);
+    x.fillStyle = b.fg; x.beginPath(); x.moveTo(r * 0.05, r * 0.95); x.lineTo(r * 0.5, r * 0.75); x.lineTo(r * 0.3, r * 1.05); x.lineTo(r * 0.75, r * 0.95); x.lineTo(r * 0.2, r * 1.25); x.closePath(); x.fill();   // spark
+  } else if (kind === 'clock') {
+    x.beginPath(); x.arc(0, 0, r, 0, 7); fill(b.fg); x.beginPath(); x.arc(0, 0, r * 0.86, 0, 7); fill('#f6f1e2');
+    x.fillStyle = '#111'; for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; x.save(); x.rotate(a); x.fillRect(-r * 0.03, -r * 0.8, r * 0.06, i % 3 ? r * 0.1 : r * 0.18); x.restore(); }
+    x.strokeStyle = '#111'; x.lineCap = 'round'; x.lineWidth = r * 0.07; x.beginPath(); x.moveTo(0, 0); x.lineTo(r * 0.35, -r * 0.3); x.stroke();
+    x.lineWidth = r * 0.045; x.beginPath(); x.moveTo(0, 0); x.lineTo(-r * 0.1, -r * 0.7); x.stroke();
+    x.strokeStyle = '#b3121b'; x.lineWidth = r * 0.02; x.beginPath(); x.moveTo(0, r * 0.2); x.lineTo(r * 0.45, -r * 0.55); x.stroke();
+  } else if (kind === 'pint') {
+    x.beginPath(); x.moveTo(-r * 0.5, -r * 0.8); x.lineTo(r * 0.5, -r * 0.8); x.lineTo(r * 0.38, r); x.lineTo(-r * 0.38, r); x.closePath(); fill('#c4741f');
+    x.beginPath(); x.moveTo(-r * 0.52, -r * 0.8); x.quadraticCurveTo(-r * 0.4, -r * 1.12, 0, -r * 1.02); x.quadraticCurveTo(r * 0.4, -r * 1.15, r * 0.52, -r * 0.8); x.closePath(); fill('#f6ecd2');
+    x.fillStyle = 'rgba(255,255,255,0.25)'; x.fillRect(-r * 0.36, -r * 0.65, r * 0.1, r * 1.5);
+  } else if (kind === 'can') {
+    x.fillStyle = b.ac; x.fillRect(-r * 0.6, -r * 0.55, r * 1.2, r * 1.45); x.fillStyle = b.fg; x.fillRect(-r * 0.6, -r * 0.2, r * 1.2, r * 0.5);
+    x.fillStyle = '#c9ccc8'; x.fillRect(r * 0.15, -r * 0.85, r * 0.3, r * 0.3); x.fillStyle = b.bg; x.font = `900 ${r * 0.36}px ${FAM.sans}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('SAE 30', 0, r * 0.05);
+  } else if (kind === 'paper') {
+    x.rotate(-0.12); x.fillStyle = '#fbf8ef'; x.fillRect(-r * 0.8, -r, r * 1.6, r * 2); x.strokeStyle = '#999'; x.lineWidth = 2; x.strokeRect(-r * 0.8, -r, r * 1.6, r * 2);
+    x.fillStyle = '#111'; x.fillRect(-r * 0.7, -r * 0.9, r * 1.4, r * 0.25); x.fillStyle = '#b3121b'; x.fillRect(-r * 0.7, -r * 0.58, r * 1.4, r * 0.08);
+    x.fillStyle = '#222'; x.font = `900 ${r * 0.2}px ${FAM.sans}`; x.textAlign = 'center'; x.fillText('G.P. SPECIAL', 0, -r * 0.3);
+    x.fillStyle = '#777'; x.fillRect(-r * 0.7, -r * 0.15, r * 0.65, r * 0.55);
+    x.fillStyle = '#aaa'; for (let i = 0; i < 9; i++) x.fillRect(r * 0.02, -r * 0.15 + i * r * 0.11, r * 0.66, r * 0.04);
+    for (let i = 0; i < 4; i++) x.fillRect(-r * 0.7, r * 0.5 + i * r * 0.11, r * 1.4, r * 0.04);
+  }
+  x.restore();
+}
+export function bridgeAd(key, w = 2048, h = 256) {
+  const b = BRIDGE_ADS[key], c = canvas(w, h), x = c.getContext('2d');
+  x.fillStyle = b.bg; x.fillRect(0, 0, w, h);
+  const ix = h * 0.75;   // emblem centre
+  if (b.sun) { x.save(); x.translate(ix, h * 0.5); x.fillStyle = b.sun; for (let i = 0; i < 18; i++) { x.rotate(Math.PI / 9); x.beginPath(); x.moveTo(0, 0); x.lineTo(w, -w * 0.09); x.lineTo(w, w * 0.09); x.fill(); } x.restore(); }
+  const bandH = b.band ? h * 0.24 : 0;
+  if (b.band) { x.fillStyle = b.band; x.fillRect(0, h - bandH, w, bandH); }
+  x.strokeStyle = b.ac; x.lineWidth = h * 0.035; x.strokeRect(h * 0.05, h * 0.05, w - h * 0.1, h - h * 0.1);
+  emblem(x, b.icon, ix, (h - bandH) * 0.5 + h * 0.02, h * 0.3 * (b.band ? 0.85 : 1), b);
+  const fam = b.style === 'serif' ? FAM.serif : b.style === 'script' ? FAM.script : FAM.sans;
+  const weight = b.style === 'block' ? '900' : b.style === 'italic' ? 'italic 900' : '700';
+  const tx0 = ix + h * 0.55, tw = w - tx0 - h * 0.25, cx = tx0 + tw / 2;
+  x.fillStyle = b.fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+  let fs = (h - bandH) * 0.62; x.font = `${weight} ${fs}px ${fam}`;
+  while (x.measureText(b.t).width > tw * 0.95 && fs > 10) { fs -= 4; x.font = `${weight} ${fs}px ${fam}`; }
+  x.fillText(b.t, cx, b.band ? (h - bandH) * 0.52 : h * 0.4);
+  x.fillStyle = b.band ? b.bandFg : b.ac; let fs2 = h * 0.14; x.font = `700 ${fs2}px "Gill Sans","Futura",Arial,sans-serif`;
+  const sx = b.band ? w / 2 : cx, sw = b.band ? w * 0.9 : tw * 0.95;
+  while (x.measureText(b.s).width > sw) { fs2 -= 2; x.font = `700 ${fs2}px "Gill Sans","Futura",Arial,sans-serif`; }
+  x.fillText(b.s, sx, b.band ? h - bandH / 2 : h * 0.8);
+  weather(x, w, h);
+  return tex(c);
+}
