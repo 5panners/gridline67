@@ -38,11 +38,12 @@ const audio = new AudioSystem();
 const tuner = buildTuner(audio, () => (player ? player.rpm : 0));
 const setup = buildSetup(() => player, (id) => CARS[id]);
 let era = ERAS[0], event = era.events[0];
-const prefs = Object.assign({ car: 'lotus49', mode: 'practice', ai: '7', laps: '5', quality: 'high', units: 'mph', fuel: 60, aClutch: true, aBlip: true, aSteer: true, steerCalm: '1', failRate: '0.1', aDamage: true, aTC: true, aGears: true, aRes: true, wheelRange: '1' }, loadPrefs());
+const prefs = Object.assign({ car: 'lotus49', mode: 'practice', ai: '7', laps: '3', quality: 'high', units: 'mph', fuel: 60, aClutch: true, aBlip: true, aSteer: true, steerCalm: '1', failRate: '0.1', aDamage: true, aTC: true, aGears: true, aRes: true, wheelRange: '1' }, loadPrefs());
 // guess a sensible default for low-power or small screens the first time
 if (loadPrefs().aSteer === false && loadPrefs().steerCalm == null) prefs.steerCalm = '0';   // the old on/off assist was switched off
 if (!prefs.unitsV2) { prefs.units = 'mph'; prefs.unitsV2 = true; }   // a km/h saved by a stray U press: back to mph once
 if (!prefs.calmV2) { if (prefs.steerCalm === '0.9') prefs.steerCalm = '1'; prefs.calmV2 = true; }   // the default moved from Strong to Very strong
+if (!prefs.lapsV2) { if (prefs.laps === '5') prefs.laps = '3'; prefs.lapsV2 = true; }   // the default moved from 5 laps to 3
 if (!loadPrefs().quality && (navigator.hardwareConcurrency || 8) <= 4) prefs.quality = 'med';
 
 function buildMenu() {

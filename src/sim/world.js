@@ -28,7 +28,7 @@ export class World {
     this.cars = []; this.drivers = [];
     this.time = 0; this.acc = 0; this.stepCount = 0;
     this.mode = opts.mode || 'practice';
-    this.raceLaps = opts.laps || 5;
+    this.raceLaps = opts.laps || 3;
     this.raceState = 'running'; this.raceClock = 0; this.finishOrder = [];
     this.events = [];
   }
