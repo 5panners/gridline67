@@ -68,6 +68,7 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
 #loading .bar{width:min(420px,80vw);height:6px;background:#0b2a1a;margin-top:14px}
 #loading .bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .15s}
 /* ---------- HUD */
+#buildNo{position:fixed;top:2px;right:8px;z-index:30;font:500 10.5px/1 "Oswald",sans-serif;letter-spacing:.06em;color:#fff;opacity:.55;text-shadow:0 1px 2px #000;pointer-events:none}
 #hud{position:fixed;inset:0;pointer-events:none;font-family:"Oswald","Futura",sans-serif}
 #board{position:absolute;right:16px;top:16px;background:#111;color:#f5f3ea;padding:10px 14px 8px;min-width:190px;border:3px solid #2a2a2a;box-shadow:0 4px 18px #0008}
 #board .big{font:700 34px/1 "Oswald";letter-spacing:.02em}
@@ -170,6 +171,7 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
 </div>
 <div id="pause" class="hidden"><div class="box"><div style="font:700 28px Oswald;text-transform:uppercase">Paused</div><button class="go" id="resume">Resume</button><button class="go alt" id="pauseTuner">Engine sound tuner</button><button class="go alt" id="pauseMix">Audio levels</button><button class="go alt" id="pauseSetup">Car setup</button><button class="go alt" id="restart">Restart session</button><button class="go alt" id="quit">Back to programme</button></div></div>
 <div id="results" class="hidden"><div class="box"><div style="font:700 28px Oswald;text-transform:uppercase;margin-bottom:10px">Provisional result</div><table id="resTable"></table><div class="row" style="margin-top:16px"><button class="go" id="resAgain">Race again</button><button class="go alt" id="resMenu">Programme</button></div></div></div>
+<div id="buildNo">__BUILD__</div>
 <script>/*__BUNDLE__*/</script>
 </body>
 </html>
