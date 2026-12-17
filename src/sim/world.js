@@ -147,7 +147,8 @@ export class World {
           this.events.push({ type: 'lap', car: c, time: lt });
         }
         T.lap++;
-        if (this.mode === 'race' && T.lap > this.raceLaps && !T.finished) { T.finished = true; this.finishOrder.push(c); this.events.push({ type: 'finish', car: c }); }
+        // the winner takes the flag after the full distance; after that, everyone takes it next time past the line
+        if (this.mode === 'race' && !T.finished && (T.lap > this.raceLaps || this.finishOrder.length > 0)) { T.finished = true; T.finishTime = this.time; this.finishOrder.push(c); this.events.push({ type: 'finish', car: c }); }
       } else if (this.raceState === 'running') { T.lap = 1; }
       T.lapStart = this.time; T.sectorStart = this.time; T.sector = 0;
     }
@@ -167,9 +168,12 @@ export class World {
 
   standings() {
     return this.cars.slice().sort((a, b) => {
-      if (a.timing.finished !== b.timing.finished) return a.timing.finished ? -1 : 1;
-      if (a.timing.finished) return this.finishOrder.indexOf(a) - this.finishOrder.indexOf(b);
-      return b.timing.totalDist - a.timing.totalDist;
+      // classified as racing is: laps completed, then who crossed the line first (finished) or who is further round
+      const A = a.timing, B = b.timing, la = A.laps.length, lb = B.laps.length;
+      if (A.finished && B.finished) return lb - la || A.finishTime - B.finishTime;
+      if (A.finished !== B.finished && la === lb) return A.finished ? -1 : 1;
+      if (A.finished || B.finished) return lb - la;
+      return B.totalDist - A.totalDist;
     });
   }
 }

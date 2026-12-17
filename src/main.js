@@ -107,7 +107,7 @@ let renderer, scene, camera, rig, track, world, built = null, builtQuality = nul
 let debrisMs = 0, unitsNow = null, starter = null, startedAt = null, flagUntil = 0;   // unitsNow: units switched with U (not saved)
 let skids = null, smoke = null, debris = null, player = null, playerVis = null, cockpit = null, visuals = [], mirrorRT = null, mirrorCam = null;
 let paused = false, running = false, hudOn = true, teleOn = false, lastT = 0, simTime = 0;
-let msgUntil = 0, finishShown = false, frameMs = 16, propsFx = null, skyFx = null, structures = null, crowd = null;
+let msgUntil = 0, finishShown = false, parkedT = 0, frameMs = 16, propsFx = null, skyFx = null, structures = null, crowd = null;
 const tele = { buf: [], t: 0 };
 
 const progress = async (p, txt) => { $('loadBar').style.width = (p * 100).toFixed(0) + '%'; if (txt) $('loadTxt').textContent = txt; await new Promise(r => setTimeout(r, 0)); };
@@ -220,7 +220,7 @@ function startSession() {
   rig.setView(rig.view || 'cockpit');
   $('standings').classList.toggle('hidden', world.cars.length < 2);
   $('hud').classList.toggle('hidden', !hudOn);
-  finishShown = false; simTime = 0; tele.buf = [];
+  finishShown = false; parkedT = 0; simTime = 0; tele.buf = [];
   if (race) message('Formation complete — engines running', 3); else message(event.name + ' · Practice', 3);
   if (audio.ready) audio.announce();
   running = true; paused = false;
@@ -511,6 +511,7 @@ function loop(now) {
     else if (ev.type === 'best' && ev.car === player) message('Best lap ' + fmt(ev.time), 3);
     else if (ev.type === 'lap' && ev.car === player && world.mode === 'race' && player.timing.lap === world.raceLaps) message('Last lap', 2);
     else if (ev.type === 'finish' && ev.car === player) { message('Chequered flag!', 4); }
+    else if (ev.type === 'finish' && world.finishOrder.length === 1) message(`${ev.car.name} wins! Take the flag next time past the line`, 4);
     if (ev.type === 'finish') flagUntil = Math.max(flagUntil, simTime + (ev.car === player ? 6 : world.finishOrder.length === 1 ? 8 : 3));
     else if (ev.type === 'failure') engineFailure(ev.car, ev.kind);
   }
@@ -522,7 +523,14 @@ function loop(now) {
     flipT = (upY < 0.3 || wm > 7) ? flipT + dt : 0;
     if (flipT > 2.5) { flipT = 0; recoverPlayer(); }
   }
-  if (world.mode === 'race' && player.timing.finished && !finishShown && (world.finishOrder.length === world.cars.length || simTime > msgUntil + 6)) { finishShown = true; showResults(); }
+  // results: when every car still running has taken the flag, a few seconds after you take it, or (if you never
+  // come round) once the field has had time for a slow last lap after the winner
+  if (world.mode === 'race' && !finishShown && world.finishOrder.length) {
+    const W = world.finishOrder[0].timing, allIn = world.cars.every(c => c.timing.finished || c.mech.failed);
+    const late = world.time > W.finishTime + (W.best || 90) * 1.4 + 10;
+    if (player.speed < 2 && !player.timing.finished) parkedT += dt; else parkedT = 0;
+    if (allIn || late || parkedT > 12 || (player.timing.finished && simTime > msgUntil + 6)) { finishShown = true; showResults(); }
+  }
   // visuals
   for (const v of visuals) syncCar(v, v.car, dt, camera.position);
   // the car the camera follows: yours, or the one picked with V (its cockpit view uses the roll-hoop camera:
