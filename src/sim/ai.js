@@ -130,8 +130,43 @@ export class AIDriver {
     this.overtake += (want - this.overtake) * Math.min(1, dt * 1.6);
   }
 
+  // Engine gone: dip the clutch (after a moment's reaction, so a seizure locks the rears first), coast off the
+  // racing line to the nearer edge, then park on the verge with the brake on. No recovery, no learning.
+  retire(dt) {
+    const car = this.car, tr = this.track, c = car.ctrl, v = Math.max(0, car.vfw || 0);
+    this.outT = (this.outT || 0) + dt;
+    if (this.side == null) {
+      // pull off on the inside of a corner coming up (running wide at speed ends in the bales), else the nearer side
+      let kMax = 0; const f = this._f || (this._f = {});
+      for (let ds = 0; ds <= 250; ds += 10) { const k = tr.frameAt(car.s + ds, f).k; if (Math.abs(k) > Math.abs(kMax)) kMax = k; }
+      this.side = Math.abs(kMax) > 1 / 400 ? Math.sign(kMax) : (car.t || tr.lineOffset(car.s)) >= 0 ? 1 : -1;
+    }
+    // ease across to the edge (2 m of offset per look-ahead), never a sudden swerve at speed
+    const want = this.side * (tr.half + 0.9), aim = car.t + clamp(want - car.t, -2, 2);
+    const p = tr.pointAt(car.s + 8 + v * 0.6, aim, this._p || (this._p = {}));
+    const qb = car.q, fx = 1 - 2 * (qb.y * qb.y + qb.z * qb.z), fz = 2 * (qb.x * qb.z - qb.w * qb.y);
+    let ang = Math.atan2(p.z - car.pos.z, p.x - car.pos.x) - Math.atan2(fz, fx);
+    while (ang > Math.PI) ang -= 2 * Math.PI; while (ang < -Math.PI) ang += 2 * Math.PI;
+    const kappa = 2 * Math.sin(ang) / Math.max(1, Math.hypot(p.x - car.pos.x, p.z - car.pos.z));
+    c.steer = v > 0.5 ? clamp(Math.atan(kappa * car.def.wheelbase) / (car.def.steering.maxAngle * Math.PI / 180), -1, 1) : 0;
+    c.throttle = 0; c.starter = false;
+    if (this.react == null) this.react = 0.12 + Math.random() * 0.33;   // how quickly the clutch goes in (a seizure spins a slow one)
+    c.clutch = this.outT > this.react ? 1 : 0;
+    const off = this.side * car.t > tr.half - 0.2;          // wheels over the edge on its side
+    // still slow for the corners ahead, otherwise coast (it must get off the road under its own momentum)
+    const vt = this.targetSpeed(car.s + v * 0.12 + 15), corner = v > vt ? clamp((v - vt) * 0.16, 0, 0.9) : 0;
+    c.brake = off ? (v < 2 ? 1 : 0.35) : this.outT < 0.8 ? 0 : v < 7 ? 0 : Math.max(corner, v > 25 ? 0.22 : 0.06);
+    // stopped short on the road: the marshals push it onto the verge
+    if (!off && v < 1.5 && this.outT > 1.5) {
+      c.brake = 0; c.steer = 0;
+      const f = tr.frameAt(car.s, this._f || (this._f = {})), rx = f.rx * this.side, rz = f.rz * this.side;
+      car.pos.x += rx * dt; car.pos.z += rz * dt;      // ~1 m/s sideways
+    }
+  }
+
   update(dt, world) {
     const car = this.car, tr = this.track, c = car.ctrl;
+    if (car.mech.failed) { this.retire(dt); return; }
     const v = Math.max(0, car.vfw || 0);
     const s = car.s;
     // --- steering (pure pursuit on racing line + lateral bias)

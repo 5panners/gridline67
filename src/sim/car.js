@@ -78,6 +78,16 @@ export class Car {
   }
 
   // Place the car at rest on the track at arc length s, lateral t
+  // Catastrophic engine failure (bots, per the race's reliability setting): 'seize' locks the crank, which drags the
+  // rear wheels through the clutch until the driver dips it; 'blow' (a rod through the block) just stops it dead.
+  // Either way the engine is finished for the race. failEvt is read and cleared by the presentation (smoke, bang).
+  failEngine(kind) {
+    if (this.mech.failed) return;
+    this.mech.failed = kind; this.mech.engineHealth = 0; this.engine.running = false;
+    if (kind === 'seize') this.mech.seized = true;
+    this.failEvt = kind;
+  }
+
   place(s, t = 0, speed = 0) {
     const tr = this.track, f = tr.frameAt(s);
     const x = f.x + f.rx * t, z = f.z + f.rz * t;
@@ -473,7 +483,8 @@ export class Car {
     } else {
       Te = -(ed.pump[0] + ed.pump[1] * rpm + ed.pump[2] * rpm * rpm) - 25;
       eng.load = 0;
-      if (ctrl.starter) { Te = 160; if (rpm > 1800 && this.fuelL > 0) eng.running = true; }
+      if (this.mech.seized) Te = eng.omega > 0.5 ? -2500 : -eng.omega * ed.inertia / dt;   // locked solid: stops within a few revs
+      else if (ctrl.starter && !this.mech.failed) { Te = 160; if (rpm > 1800 && this.fuelL > 0) eng.running = true; }
     }
     // gearbox drag + efficiency loss
     Te -= (1 - gb.efficiency) * Math.abs(this.clutchLambda / dt) + 0.004 * eng.omega * (Gr !== 0 ? 1 : 0.3);

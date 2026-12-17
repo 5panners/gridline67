@@ -287,6 +287,25 @@ export class AudioSystem {
     if (c.collisionImpulse - (this.lastImp || 0) > 300) this.thump(0.8, 80, 'impact');
     this.lastImp = c.collisionImpulse;
   }
+  // an engine failing: a heavy bang with a metallic clatter and rumble (k 0..1), quieter with distance d (m)
+  engineBang(k, d) {
+    if (this.muted) return;
+    const ctx = this.ctx, t = ctx.currentTime, vol = Math.min(1.4, 1.4 * k / (1 + d / 35)), out = this.mix.impact;
+    const s = ctx.createBufferSource(); s.buffer = this.noiseBuf;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(2600, t); lp.frequency.exponentialRampToValueAtTime(300, t + 0.7);
+    const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+    s.connect(lp).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + 1);
+    const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(30, t + 0.6);
+    const og = ctx.createGain(); og.gain.setValueAtTime(vol * 0.9, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
+    o.connect(og).connect(out); o.start(t); o.stop(t + 0.75);
+    for (let i = 0; i < 6; i++) this.thumpAt(t + 0.04 + i * (0.05 + Math.random() * 0.06), vol * 0.35 * (1 - i / 7), 300 + Math.random() * 500);   // clatter
+  }
+  thumpAt(t0, vol, f) {
+    const ctx = this.ctx, s = ctx.createBufferSource(); s.buffer = this.noiseBuf;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * 4; bp.Q.value = 3;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.003); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.06);
+    s.connect(bp).connect(g).connect(this.mix.impact); s.start(t0, Math.random()); s.stop(t0 + 0.08);
+  }
   thump(vol, f, ch = 'impact') {
     if (this.muted) return;
     const ctx = this.ctx, t = ctx.currentTime, s = ctx.createBufferSource(); s.buffer = this.noiseBuf;

@@ -37,7 +37,7 @@ const audio = new AudioSystem();
 const tuner = buildTuner(audio, () => (player ? player.rpm : 0));
 const setup = buildSetup(() => player, (id) => CARS[id]);
 let era = ERAS[0], event = era.events[0];
-const prefs = Object.assign({ car: 'lotus49', mode: 'practice', ai: '7', laps: '5', quality: 'high', units: 'mph', fuel: 60, aClutch: true, aBlip: true, aSteer: true, steerCalm: '1', aDamage: true, aTC: true, aGears: true, aRes: true, wheelRange: '1' }, loadPrefs());
+const prefs = Object.assign({ car: 'lotus49', mode: 'practice', ai: '7', laps: '5', quality: 'high', units: 'mph', fuel: 60, aClutch: true, aBlip: true, aSteer: true, steerCalm: '1', failRate: '0.1', aDamage: true, aTC: true, aGears: true, aRes: true, wheelRange: '1' }, loadPrefs());
 // guess a sensible default for low-power or small screens the first time
 if (loadPrefs().aSteer === false && loadPrefs().steerCalm == null) prefs.steerCalm = '0';   // the old on/off assist was switched off
 if (!prefs.unitsV2) { prefs.units = 'mph'; prefs.unitsV2 = true; }   // a km/h saved by a stray U press: back to mph once
@@ -51,7 +51,7 @@ function buildMenu() {
     b.setAttribute('aria-pressed', e === era ? 'true' : 'false'); b.disabled = !e.available;
     eras.appendChild(b);
   }
-  for (const k of ['car', 'mode', 'ai', 'laps', 'quality', 'units', 'fuel', 'wheelRange', 'steerCalm']) $(k).value = prefs[k];
+  for (const k of ['car', 'mode', 'ai', 'laps', 'quality', 'units', 'fuel', 'wheelRange', 'steerCalm', 'failRate']) $(k).value = prefs[k];
   // car picker: cards act as a radio group; choosing one updates the specs, description and poster
   const CAR_TEXT = {
     lotus49: { no: '5', spec: 'Cosworth DFV 2,993 cc V8 · 408 bhp · 501 kg · ZF 5-speed', lede: 'A Cosworth V8 behind your shoulders and cross-ply tyres that warn you before they let go.' },
@@ -95,7 +95,7 @@ function buildMenu() {
   $('resMenu').addEventListener('click', () => { $('results').classList.add('hidden'); quitToMenu(); });
 }
 function readMenu() {
-  for (const k of ['car', 'mode', 'ai', 'laps', 'quality', 'units', 'wheelRange', 'steerCalm']) prefs[k] = $(k).value; unitsNow = null;
+  for (const k of ['car', 'mode', 'ai', 'laps', 'quality', 'units', 'wheelRange', 'steerCalm', 'failRate']) prefs[k] = $(k).value; unitsNow = null;
   prefs.fuel = Math.max(10, Math.min(182, parseFloat($('fuel').value) || 60));
   for (const k of ['aClutch', 'aBlip', 'aDamage', 'aTC', 'aGears', 'aRes']) prefs[k] = $(k).checked;
   savePrefs(prefs);
@@ -178,6 +178,7 @@ function startSession() {
   clearCars(); if (skids) skids.clear(); if (smoke) smoke.clear(); if (debris) debris.clear(); if (propsFx && propsFx.bales) propsFx.bales.reset();
   const race = prefs.mode === 'race', nAI = parseInt(prefs.ai, 10);
   world = new World(track, { mode: prefs.mode, laps: parseInt(prefs.laps, 10) });
+  world.failRate = parseFloat(prefs.failRate) || 0; fails.length = 0;
   const def = setupDef(CARS[prefs.car] || event.car), L = track.length, rivalDef = (r) => CARS[r.car] || event.car;
   audio.setTuneCar(def);
   const assists = { autoClutch: prefs.aClutch, autoBlip: prefs.aBlip };
@@ -328,7 +329,7 @@ function updateHUD(dt) {
   if (world.cars.length > 1) {
     const st = world.standings();
     // top ten, and your own line below them when you are further back
-    const me = st.indexOf(c), row = (x, i) => `<div class="${x === c ? 'me' : ''}"><span>${i + 1}. ${x.name}${x.timing.best && !race ? ' · ' + fmt(x.timing.best) : ''}</span>${healthBar(x)}</div>`;
+    const me = st.indexOf(c), row = (x, i) => `<div class="${x === c ? 'me' : ''}${x.mech.failed ? ' out' : ''}"><span>${i + 1}. ${x.name}${x.timing.best && !race ? ' · ' + fmt(x.timing.best) : ''}</span>${x.mech.failed ? '<i class="oc">OUT</i>' : healthBar(x)}</div>`;
     const sh = st.slice(0, 10).map(row).join('') + (me >= 10 ? (me > 10 ? '<div style="opacity:.5">⋮</div>' : '') + row(c, me) : '');
     if (hudCache.stand !== sh) { hudCache.stand = sh; standEl.innerHTML = sh; }
   }
@@ -386,10 +387,30 @@ function showResults() {
   $('resTable').innerHTML = '<tr><td><b>Pos</b></td><td><b>Driver</b></td><td><b>Laps</b></td><td><b>Time / gap</b></td><td><b>Best</b></td></tr>' + st.map((c, i) => {
     const T = c.timing, total = T.laps.reduce((a, b) => a + b, 0);
     const wt = winner.timing.laps.reduce((a, b) => a + b, 0);
-    const gap = i === 0 ? fmt(total) : T.finished && T.laps.length === winner.timing.laps.length ? '+' + (total - wt).toFixed(1) + 's' : `${T.laps.length} laps`;
+    const gap = c.mech.failed && !T.finished ? `Retired (engine ${c.mech.failed === 'seize' ? 'seized' : 'failure'})` : i === 0 ? fmt(total) : T.finished && T.laps.length === winner.timing.laps.length ? '+' + (total - wt).toFixed(1) + 's' : `${T.laps.length} laps`;
     return `<tr${c === player ? ' style="background:#e3b23c55"' : ''}><td>${i + 1}</td><td>${c.name}</td><td>${T.laps.length}</td><td>${gap}</td><td>${fmt(T.best)}</td></tr>`;
   }).join('');
   $('results').classList.remove('hidden');
+}
+
+// ------------------------------------------------------------------ engine failures (bots)
+const fails = [];   // { car, kind, t } for the smoke that follows a failure
+function engineFailure(car, kind) {
+  fails.push({ car, kind, t: 0 });
+  const d = car.pos.distanceTo ? car.pos.distanceTo(camera.position) : Math.hypot(car.pos.x - camera.position.x, car.pos.y - camera.position.y, car.pos.z - camera.position.z);
+  if (audio.ready) audio.engineBang(kind === 'blow' ? 1 : 0.45, d);
+  if (debris && kind === 'blow') { const r = car.q.rotate({ x: -1.2, y: 0.3, z: 0 }, {}); debris.blowUp(car.pos.x + r.x, car.pos.y + r.y, car.pos.z + r.z, car.vel); }
+  message(`${car.name}: ${kind === 'blow' ? 'engine blown' : 'engine seized'} — out`, 3);
+}
+function failureSmoke(dt) {
+  for (let i = fails.length - 1; i >= 0; i--) {
+    const f = fails[i], c = f.car; f.t += dt;
+    const dur = f.kind === 'blow' ? 9 : 3, k = Math.max(0, 1 - f.t / dur);
+    if (k <= 0) { fails.splice(i, 1); continue; }
+    // oil smoke pouring from the back of the engine, thinning out as the car slows and the oil burns off
+    f.acc = (f.acc || 0) + (f.kind === 'blow' ? 40 : 12) * k * dt;
+    for (; f.acc >= 1; f.acc--) { const r = c.q.rotate({ x: -1.1 - Math.random() * 0.4, y: 0.35, z: (Math.random() - 0.5) * 0.5 }, {}); smoke.emit(c.pos.x + r.x, c.pos.y + r.y - 0.12, c.pos.z + r.z, c.vel.x * 0.6, 0.6, c.vel.z * 0.6, Math.min(1, 0.4 + k)); }
+  }
 }
 
 // ------------------------------------------------------------------ loop
@@ -455,13 +476,14 @@ function loop(now) {
     ctl.brake = Math.max(ctl.brake, 0.3);
     if (prefs.aTC && player.rpm > 8000) ctl.throttle = Math.min(ctl.throttle, 0.05); // assisted: hold the revs for the drop
   }
-  if (!photo.freeze) { world.advance(dt); if (skids) skids.update(world.cars); if (smoke) smoke.update(dt, world.cars, camera, renderer); if (debris) { const t0 = performance.now(); debris.update(dt, world.cars, camera, renderer); debrisMs += (performance.now() - t0 - debrisMs) * 0.05; } if (propsFx && propsFx.bales) propsFx.bales.update(dt, world.cars, debris); }
+  if (!photo.freeze) { world.advance(dt); if (skids) skids.update(world.cars); if (smoke) smoke.update(dt, world.cars, camera, renderer); if (debris) { const t0 = performance.now(); debris.update(dt, world.cars, camera, renderer); debrisMs += (performance.now() - t0 - debrisMs) * 0.05; } if (propsFx && propsFx.bales) propsFx.bales.update(dt, world.cars, debris); if (smoke) failureSmoke(dt); }
   // events
   for (const ev of world.events) {
     if (ev.type === 'start') { message('GO!', 1.5); if (audio.ready) audio.announce(); }
     else if (ev.type === 'best' && ev.car === player) message('Best lap ' + fmt(ev.time), 3);
     else if (ev.type === 'lap' && ev.car === player && world.mode === 'race' && player.timing.lap === world.raceLaps) message('Last lap', 2);
     else if (ev.type === 'finish' && ev.car === player) { message('Chequered flag!', 4); }
+    else if (ev.type === 'failure') engineFailure(ev.car, ev.kind);
   }
   world.events.length = 0;
   traceLap();

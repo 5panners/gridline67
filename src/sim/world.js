@@ -54,7 +54,7 @@ export class World {
     this.time += dt; this.stepCount++;
     if (this.raceState === 'countdown') {
       this.raceClock -= dt;
-      if (this.raceClock <= 0) { this.raceState = 'running'; this.raceStart = this.time; this.events.push({ type: 'start' }); for (const c of this.cars) { c.timing.lapStart = this.time; } }
+      if (this.raceClock <= 0) { this.raceState = 'running'; this.raceStart = this.time; this.events.push({ type: 'start' }); for (const c of this.cars) { c.timing.lapStart = this.time; } this.scheduleFailures(); }
     }
     if ((this.stepCount & 3) === 0) for (const d of this.drivers) d.update(dt * 4, this);
     if ((this.stepCount % 20) === 0) this.updateSlipstream();
@@ -127,6 +127,7 @@ export class World {
     if (T.lastS === null) { T.lastS = s; T.totalDist = s > L / 2 ? s - L : s; return; }
     let ds = s - T.lastS; if (ds < -L / 2) ds += L; if (ds > L / 2) ds -= L;
     T.totalDist += ds;
+    if (c.failAt != null && T.totalDist >= c.failAt) { c.failAt = null; c.failEngine(c.failKind); this.events.push({ type: 'failure', car: c, kind: c.failKind }); }
     const sec = this.track.sectorS;
     // sector splits
     for (let k = 0; k < 2; k++) {
@@ -151,6 +152,17 @@ export class World {
       T.lapStart = this.time; T.sectorStart = this.time; T.sector = 0;
     }
     T.lastS = s;
+  }
+
+  // Reliability: each bot has failRate (0..1) chance of a terminal engine failure somewhere in the race, at a random
+  // point of the distance (seizure or blow-up, roughly half each).
+  scheduleFailures() {
+    if (this.mode !== 'race' || !(this.failRate > 0)) return;
+    const dist = this.raceLaps * this.track.length;
+    for (const d of this.drivers) {
+      if (Math.random() >= this.failRate) continue;
+      d.car.failAt = dist * (0.04 + 0.94 * Math.random()); d.car.failKind = Math.random() < 0.5 ? 'seize' : 'blow';
+    }
   }
 
   standings() {

@@ -115,6 +115,20 @@ export class Debris {
   }
   clear() { for (const p of this.pools) p.clear(); this.carry.clear(); }
 
+  // an engine letting go: a flash of burning oil and a spray of hot metal out of the back of the car
+  blowUp(x, y, z, vel) {
+    for (let i = 0; i < 90; i++) {
+      const hot = 0.7 + R() * 0.3, fire = i < 40;
+      this.sparks.emit({ x: x + (R() - 0.5) * 0.4, y: y + R() * 0.3, z: z + (R() - 0.5) * 0.4, ground: y - 0.6,
+        vx: vel.x * 0.8 + (R() - 0.5) * (fire ? 3 : 9), vy: (fire ? 0.5 : 1.5) + R() * (fire ? 2 : 5), vz: vel.z * 0.8 + (R() - 0.5) * (fire ? 3 : 9),
+        r: hot, g: (fire ? 0.45 : 0.75) * hot, b: (fire ? 0.12 : 0.35) * hot, size: fire ? 0.25 + R() * 0.3 : 0.05 + R() * 0.05,
+        life: fire ? 0.35 + R() * 0.5 : 0.5 + R() * 0.8, bounce: 0.4, drag: fire ? 2.5 : 0.6, grav: fire ? -0.1 : 1, alpha: 1 });
+    }
+    for (let i = 0; i < 30; i++)   // metal and oily bits on the road
+      this.solid.emit({ x, y, z, ground: y - 0.6, vx: vel.x * 0.85 + (R() - 0.5) * 5, vy: 1 + R() * 3, vz: vel.z * 0.85 + (R() - 0.5) * 5,
+        r: 0.06, g: 0.055, b: 0.05, size: 0.015 + R() * 0.02, life: 20 + R() * 20, bounce: 0.3, drag: 0.4 });
+  }
+
   // a car hitting a straw-bale wall: loose straw and chaff burst out (ev from car.baleEvt, k 0..1 hit strength)
   straw(ev, k) {
     const n = Math.round(10 + 70 * k);
