@@ -36,7 +36,7 @@ const audio = new AudioSystem();
 const tuner = buildTuner(audio, () => (player ? player.rpm : 0));
 const setup = buildSetup(() => player, (id) => CARS[id]);
 let era = ERAS[0], event = era.events[0];
-const prefs = Object.assign({ car: 'lotus49', mode: 'practice', ai: '7', laps: '5', quality: 'high', units: 'mph', fuel: 60, aClutch: true, aBlip: true, aSteer: true, steerCalm: '0.9', aDamage: true, aTC: true, aGears: true, wheelRange: '1' }, loadPrefs());
+const prefs = Object.assign({ car: 'lotus49', mode: 'practice', ai: '7', laps: '5', quality: 'high', units: 'mph', fuel: 60, aClutch: true, aBlip: true, aSteer: true, steerCalm: '0.9', aDamage: true, aTC: true, aGears: true, aRes: true, wheelRange: '1' }, loadPrefs());
 // guess a sensible default for low-power or small screens the first time
 if (loadPrefs().aSteer === false && loadPrefs().steerCalm == null) prefs.steerCalm = '0';   // the old on/off assist was switched off
 if (!loadPrefs().quality && (navigator.hardwareConcurrency || 8) <= 4) prefs.quality = 'med';
@@ -72,7 +72,7 @@ function buildMenu() {
     });
   });
   pickCar(prefs.car);
-  for (const k of ['aClutch', 'aBlip', 'aDamage', 'aTC', 'aGears']) $(k).checked = prefs[k];
+  for (const k of ['aClutch', 'aBlip', 'aDamage', 'aTC', 'aGears', 'aRes']) $(k).checked = prefs[k];
   const sync = () => { $('laps').disabled = $('mode').value !== 'race'; $('start').textContent = $('mode').value === 'race' ? 'Take the grid' : 'Start engine'; };
   $('mode').addEventListener('change', sync); sync();
   for (const b of document.querySelectorAll('[data-learn]')) b.addEventListener('click', () => {
@@ -94,7 +94,7 @@ function buildMenu() {
 function readMenu() {
   for (const k of ['car', 'mode', 'ai', 'laps', 'quality', 'units', 'wheelRange', 'steerCalm']) prefs[k] = $(k).value;
   prefs.fuel = Math.max(10, Math.min(182, parseFloat($('fuel').value) || 60));
-  for (const k of ['aClutch', 'aBlip', 'aDamage', 'aTC', 'aGears']) prefs[k] = $(k).checked;
+  for (const k of ['aClutch', 'aBlip', 'aDamage', 'aTC', 'aGears', 'aRes']) prefs[k] = $(k).checked;
   savePrefs(prefs);
 }
 
@@ -117,7 +117,7 @@ async function buildWorld(Q) {
     camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.1, 6000);
     addEventListener('resize', resize);
   }
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Q.pr)); resize();
+  prMax = Math.min(devicePixelRatio || 1, Q.pr); prNow = prMax; renderer.setPixelRatio(prNow); resize();
   scene = new THREE.Scene();
   await progress(0.05, 'Surveying the airfield');
   track = track || new Track(event.track);
@@ -142,7 +142,7 @@ async function buildWorld(Q) {
   if (Q.mirrors) {
     mirrorRT = new THREE.WebGLRenderTarget(256, 128);
     mirrorRT.texture.repeat.set(-1, 1); mirrorRT.texture.offset.set(1, 0); // a mirror shows the world reversed
-    mirrorCam = new THREE.PerspectiveCamera(30, 2, 0.5, 900);
+    mirrorCam = new THREE.PerspectiveCamera(30, 2, 0.5, 350);   // a 7 cm mirror shows nothing useful past ~350 m
   } else { mirrorRT = null; mirrorCam = null; }
   built = true; builtQuality = prefs.quality;
   // compile shaders up front to avoid hitches on first view
@@ -230,7 +230,7 @@ function setPaused(p) {
   if (audio.ready) p ? audio.suspend() : audio.resume();
   lastT = performance.now();
 }
-function message(txt, dur) { $('msg').textContent = txt; msgUntil = simTime + dur; }
+function message(txt, dur) { setText('msg', txt); msgUntil = simTime + dur; }
 
 // ------------------------------------------------------------------ controls
 function handleEvents() {
@@ -263,21 +263,25 @@ function recoverPlayer() {
 // ------------------------------------------------------------------ HUD
 const boardEl = $('board'), standEl = $('standings');
 let hudAcc = 0, tcK = 1, autoShiftT = 0, lastAutoDir = 0, flipT = 0;
+// HUD writes only when the text changes: each DOM write costs a style and layout pass
+const hudCache = {};
+function setText(id, v) { v = String(v); if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
 function updateHUD(dt) {
   hudAcc += dt;
   const c = player, T = c.timing;
   const kmh = prefs.units === 'kmh';
-  $('spd').textContent = Math.round(c.speed * (kmh ? 3.6 : 2.23694));
-  $('unitL').textContent = kmh ? 'KM/H' : 'MPH';
-  $('gear').textContent = c.shiftT > 0 ? '–' : c.gearLabel();
-  const rpm = c.rpm; $('rpmI').style.width = Math.min(100, rpm / 105).toFixed(1) + '%';
-  $('rpmT').textContent = (Math.round(rpm / 100) * 100) + ' rpm';
+  setText('spd', Math.round(c.speed * (kmh ? 3.6 : 2.23694)));
+  setText('unitL', kmh ? 'KM/H' : 'MPH');
+  setText('gear', c.shiftT > 0 ? '–' : c.gearLabel());
+  const rpm = c.rpm, rw = Math.min(100, rpm / 105).toFixed(1) + '%';
+  if (hudCache.rpmI !== rw) { hudCache.rpmI = rw; $('rpmI').style.width = rw; }
+  setText('rpmT', (Math.round(rpm / 100) * 100) + ' rpm');
   if (simTime > msgUntil) {
     if (world.raceState === 'countdown') {
       const r = world.raceClock;
-      $('msg').textContent = r > 4 ? 'Hold it at 8,000 rpm…' : r > 1.2 ? 'Union flag raised' : 'Flag poised…';
-    } else if (!c.engine.running) $('msg').textContent = 'Stalled — hold I for the starter';
-    else $('msg').textContent = '';
+      setText('msg', r > 4 ? 'Hold it at 8,000 rpm…' : r > 1.2 ? 'Union flag raised' : 'Flag poised…');
+    } else if (!c.engine.running) setText('msg', 'Stalled — hold I for the starter');
+    else setText('msg', '');
   }
   if (hudAcc < 0.1) return; hudAcc = 0;
   const wh = c.wheels; const tyreEls = $('tyres').children;
@@ -304,14 +308,15 @@ function updateHUD(dt) {
     if (ref != null) { const d = cur - ref; lines.push(`<div class="ln"><span>Δ BEST</span><span class="delta ${d < 0 ? 'neg' : 'pos'}">${fmtD(d)}</span></div>`); }
   }
   lines.push(`<div class="ln"><span>FUEL</span><span>${(c.fuelL / 4.546).toFixed(1)} gal</span></div>`);
-  lines.push(`<div class="ln"><span>FPS</span><span style="color:${fps >= 55 ? '#8fd18b' : fps >= 30 ? '#e3b23c' : '#e2574c'}">${Math.round(fps)}</span></div>`);
+  lines.push(`<div class="ln"><span>FPS</span><span style="color:${fps >= 55 ? '#8fd18b' : fps >= 30 ? '#e3b23c' : '#e2574c'}">${Math.round(fps)}${prNow < prMax ? `<span style="opacity:.6;font-size:.8em"> · res ${Math.round(prNow / prMax * 100)}%</span>` : ''}</span></div>`);
   if (c.mech.engineHealth < 0.98) lines.push(`<div class="ln"><span>ENGINE</span><span style="color:#ff8a7a">${(c.mech.engineHealth * 100).toFixed(0)}%</span></div>`);
-  boardEl.innerHTML = lines.join('');
+  const bh = lines.join(''); if (hudCache.board !== bh) { hudCache.board = bh; boardEl.innerHTML = bh; }
   if (world.cars.length > 1) {
     const st = world.standings();
     // top ten, and your own line below them when you are further back
     const me = st.indexOf(c), row = (x, i) => `<div class="${x === c ? 'me' : ''}">${i + 1}. ${x.name}${x.timing.best && !race ? ' · ' + fmt(x.timing.best) : ''}</div>`;
-    standEl.innerHTML = st.slice(0, 10).map(row).join('') + (me >= 10 ? (me > 10 ? '<div style="opacity:.5">⋮</div>' : '') + row(c, me) : '');
+    const sh = st.slice(0, 10).map(row).join('') + (me >= 10 ? (me > 10 ? '<div style="opacity:.5">⋮</div>' : '') + row(c, me) : '');
+    if (hudCache.stand !== sh) { hudCache.stand = sh; standEl.innerHTML = sh; }
   }
 }
 
@@ -362,6 +367,20 @@ function showResults() {
 
 // ------------------------------------------------------------------ loop
 let loopOn = false, fps = 0, fpsN = 0, fpsT0 = 0;
+// adaptive resolution: step the pixel ratio down 1/8 at a time while the frame rate is under ~55, and try a step back
+// up after a long steady spell at full rate (undone at once if it costs frames, then left alone for a while)
+let prMax = 1, prNow = 1, resSlow = 0, resGood = 0, resHold = 0, resTried = false;
+function adaptResolution(fpsNow) {
+  if (!prefs.aRes) { if (prNow !== prMax) { prNow = prMax; renderer.setPixelRatio(prNow); resize(); } return; }
+  const minPr = Math.min(prMax, 0.75);
+  resHold = Math.max(0, resHold - 0.5);
+  if (fpsNow < 55) { resSlow++; resGood = 0; } else if (fpsNow > 58.5) { resGood++; resSlow = 0; } else { resSlow = 0; resGood = 0; }
+  let next = prNow;
+  if (resSlow >= (resTried ? 1 : 3) && prNow > minPr) { next = Math.max(minPr, prNow - 0.125); if (resTried) resHold = 30; resTried = false; resSlow = 0; }
+  else if (resGood >= 16 && prNow < prMax && resHold === 0) { next = Math.min(prMax, prNow + 0.125); resTried = true; resGood = 0; }
+  else if (resGood >= 4) resTried = false;
+  if (next !== prNow) { prNow = next; renderer.setPixelRatio(prNow); resize(); }
+}
 const photo = { freeze: false, cam: null }; // staging hook for stills (menu artwork)
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3();
 function loop(now) {
@@ -369,7 +388,7 @@ function loop(now) {
   if (!running) { lastT = now; return; }
   const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
   // frames per second, counted over half-second windows
-  fpsN++; if (now - fpsT0 >= 500) { fps = fpsN * 1000 / (now - fpsT0); fpsN = 0; fpsT0 = now; }
+  fpsN++; if (now - fpsT0 >= 500) { fps = fpsN * 1000 / (now - fpsT0); fpsN = 0; fpsT0 = now; if (!paused && world && world.time > 2) adaptResolution(fps); }
   frameMs += ((dt * 1000) - frameMs) * 0.05;
   handleEvents();
   if (paused) return;
@@ -426,7 +445,7 @@ function loop(now) {
   }
   if (world.mode === 'race' && player.timing.finished && !finishShown && (world.finishOrder.length === world.cars.length || simTime > msgUntil + 6)) { finishShown = true; showResults(); }
   // visuals
-  for (const v of visuals) syncCar(v, v.car, dt);
+  for (const v of visuals) syncCar(v, v.car, dt, camera.position);
   const cockpitView = rig.view === 'cockpit' || rig.view === 'hoop';
   cockpit.group.visible = rig.view === 'cockpit';
   playerVis.helmet.visible = rig.view !== 'cockpit';
@@ -460,4 +479,4 @@ function loop(now) {
 
 buildMenu();
 // expose for debugging / automated checks
-window.__gridline = { get world() { return world; }, get player() { return player; }, get rig() { return rig; }, get frameMs() { return frameMs; }, get renderer() { return renderer; }, get scene() { return scene; }, get audioWorklet() { return audio.worklet; }, get audio() { return audio; }, photo, get visuals() { return visuals; } };
+window.__gridline = { get world() { return world; }, get player() { return player; }, get rig() { return rig; }, get frameMs() { return frameMs; }, get renderer() { return renderer; }, get camera() { return camera; }, get scene() { return scene; }, get audioWorklet() { return audio.worklet; }, get audio() { return audio; }, photo, get visuals() { return visuals; } };

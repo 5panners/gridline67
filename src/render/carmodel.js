@@ -12,6 +12,7 @@ import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js';
 import { roundel, tachFace, smallGauge } from './textures.js';
 import glb from '../assets/lotus49.glb';
 import { buildFerrari, FER } from './ferrari312.js';
+import { addFarModel, updateLod, lodReady } from './carlod.js';
 
 const MODEL = { zF: 1.2065, yF: 0.303, rF: 0.302, rR: 0.333 };
 const CORNERS = ['FL', 'FR', 'RL', 'RR'];
@@ -21,6 +22,7 @@ let P = null;
 // ------------------------------------------------------------------ loading
 export async function loadCarModel(renderer) {
   if (P) return P;
+  await lodReady;
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   await MeshoptDecoder.ready;
   const gltf = await loader.parseAsync(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '');
@@ -180,7 +182,11 @@ function buildShared(scene, env) {
 // ------------------------------------------------------------------ cars
 export function buildCar(car, livery, { lod = 0 } = {}) {
   if (!P) throw new Error('car model not loaded');
-  if (car.def.model === 'ferrari312') return buildFerrariCar(car, livery, lod);
+  const vis = car.def.model === 'ferrari312' ? buildFerrariCar(car, livery, lod) : buildLotusCar(car, livery, lod);
+  if (lod > 0) addFarModel(vis, car.def.model || 'lotus49', P.env);   // rivals: one merged mesh when far away
+  return vis;
+}
+function buildLotusCar(car, livery, lod) {
   const root = new THREE.Group();
   const model = new THREE.Group(); model.rotation.y = Math.PI / 2; root.add(model);
   const wf = car.wheels.find(w => w.front);
@@ -401,7 +407,7 @@ function buildDashGauges(car, vis, g) {
 
 // ------------------------------------------------------------------ per-frame sync
 const _qz = new THREE.Quaternion(), _Z = new THREE.Vector3(0, 0, 1), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Vector3(), _w = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0);
-export function syncCar(vis, car, dt) {
+export function syncCar(vis, car, dt, camPos) {
   vis.root.position.set(car.pos.x, car.pos.y, car.pos.z);
   vis.root.quaternion.set(car.q.x, car.q.y, car.q.z, car.q.w);
   for (const wo of vis.wheels) {
@@ -411,6 +417,7 @@ export function syncCar(vis, car, dt) {
     wo.spin.rotation.x = (wo.spin.rotation.x + w.omega * dt) % (Math.PI * 2);
   }
   if (vis.shadow) placeShadow(vis, car);
+  if (camPos && updateLod(vis, camPos)) return;   // merged version: no steering wheel or arms to move
   if (vis.steer) {
     const maxW = car.def.steering.wheelRange * Math.PI / 180;
     vis.steer.node.quaternion.copy(vis.steer.base).multiply(_qz.setFromAxisAngle(_Z, car.ctrl.steer * maxW));

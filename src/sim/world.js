@@ -5,6 +5,16 @@ import { AIDriver } from './ai.js';
 
 export const DT = 1 / 1000;
 
+// four circles along a car's centreline (nose, front axle, middle, rear axle) for car-to-car contact; y holds the radius
+const RAD = [0.32, 0.78, 0.45, 0.85];
+function carCircles(c) {
+  const r = c._cpts || (c._cpts = [new V3(), new V3(), new V3(), new V3()]);
+  const fx = 1 - 2 * (c.q.y * c.q.y + c.q.z * c.q.z), fz = 2 * (c.q.x * c.q.z - c.q.w * c.q.y);
+  r[0].set(c.pos.x + fx * 1.7, RAD[0], c.pos.z + fz * 1.7); r[1].set(c.pos.x + fx * c.a, RAD[1], c.pos.z + fz * c.a);
+  r[2].set(c.pos.x, RAD[2], c.pos.z); r[3].set(c.pos.x - fx * c.b, RAD[3], c.pos.z - fz * c.b);
+  return r;
+}
+
 export class World {
   constructor(track, opts = {}) {
     this.track = track;
@@ -72,13 +82,7 @@ export class World {
 
   collide(dt) {
     const cars = this.cars;
-    const pts = (c) => {
-      const r = c._cpts || (c._cpts = [new V3(), new V3(), new V3(), new V3()]);
-      const off = [1.7, c.a, 0.0, -c.b], rad = [0.32, 0.78, 0.45, 0.85];
-      const fx = 1 - 2 * (c.q.y * c.q.y + c.q.z * c.q.z), fz = 2 * (c.q.x * c.q.z - c.q.w * c.q.y);
-      for (let i = 0; i < 4; i++) r[i].set(c.pos.x + fx * off[i], rad[i], c.pos.z + fz * off[i]);
-      return r;
-    };
+    const pts = carCircles;
     for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
       const A = cars[i], B = cars[j];
       const dxc = A.pos.x - B.pos.x, dzc = A.pos.z - B.pos.z;

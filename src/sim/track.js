@@ -192,11 +192,11 @@ export class Track {
       let bd = Infinity;
       for (let i = 0; i < n; i += 4) { const dx = this.x[i] - px, dz = this.z[i] - pz, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = i; } }
     }
-    const d2 = (i) => { const dx = this.x[i] - px, dz = this.z[i] - pz; return dx * dx + dz * dz; };
-    let bd = d2(best);
+    const X = this.x, Z = this.z;
+    let bd = (X[best] - px) ** 2 + (Z[best] - pz) ** 2;
     for (let iter = 0; iter < 200; iter++) {
-      const a = (best + 1) % n, b = (best - 1 + n) % n;
-      const da = d2(a), db = d2(b);
+      const a = best + 1 === n ? 0 : best + 1, b = best === 0 ? n - 1 : best - 1;
+      const da = (X[a] - px) ** 2 + (Z[a] - pz) ** 2, db = (X[b] - px) ** 2 + (Z[b] - pz) ** 2;
       if (da < bd) { best = a; bd = da; } else if (db < bd) { best = b; bd = db; } else break;
     }
     // project onto local tangent

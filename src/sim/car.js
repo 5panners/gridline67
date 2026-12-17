@@ -323,9 +323,28 @@ export class Car {
     ];
     const tr = this.track;
     let imp = 0;
+    // Broad phase (same results, less work): sitting on all four tyres on open ground, the ground under the hull is
+    // the plane through the tyre contacts to within a few cm (crown, ripples). A hull point more than 10 cm above
+    // that plane, with no bale wall within reach, can't touch anything, so it skips the track lookups. Near the
+    // ground, toward the banks, near a wall, airborne or rolled, every point gets the full test as before.
+    const W = this.wheels;
+    let plane = _up.y > 0.9;
+    for (const w of W) if (!(w.Fz > 0) || w.rigid) plane = false;
+    if (plane && Math.abs(this.t) > tr.boundaryAt(this.s, this.t >= 0 ? 1 : -1) - 4.5) plane = false;
+    if (plane) for (let ds = -10; ds <= 10; ds += 10) for (const b of tr.barriersAt(this.s + ds)) if (tr.inSpan(this.s, b.s0 - 4, b.s1 + 4) && Math.abs(this.t - b.t) < 4) plane = false;
+    let pcx = 0, pcy = 0, pcz = 0, pnx = 0, pny = 1, pnz = 0;
+    if (plane) {
+      const A = W[0].contact, B = W[1].contact, C = W[2].contact, D = W[3].contact;
+      pcx = (A.x + B.x + C.x + D.x) / 4; pcy = (A.y + B.y + C.y + D.y) / 4; pcz = (A.z + B.z + C.z + D.z) / 4;
+      const ux = D.x - A.x, uy = D.y - A.y, uz = D.z - A.z, vx = C.x - B.x, vy = C.y - B.y, vz = C.z - B.z;   // the two diagonals
+      pnx = uy * vz - uz * vy; pny = uz * vx - ux * vz; pnz = ux * vy - uy * vx;
+      const l = Math.hypot(pnx, pny, pnz) * (pny < 0 ? -1 : 1);
+      if (l === 0) plane = false; else { pnx /= l; pny /= l; pnz /= l; }
+    }
     for (const p of this._hull) {
       this.q.rotate(p, _a);
       const x = this.pos.x + _a.x, y = this.pos.y + _a.y, z = this.pos.z + _a.z;
+      if (plane && (x - pcx) * pnx + (y - pcy) * pny + (z - pcz) * pnz > 0.1) continue;
       const s = tr.locate(x, z, this.locHint, _tf);
       const gy = tr.heightAtST(s.s, s.t, x, z);
       // straw-bale walls: horizontal contact on the face toward the car, damped (straw gives) & grippy

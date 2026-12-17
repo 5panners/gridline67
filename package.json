@@ -12,6 +12,7 @@
   "license": "ISC",
   "dependencies": {
     "esbuild": "^0.28.2",
+    "meshoptimizer": "^0.22.0",
     "three": "^0.170.0"
   }
 }
