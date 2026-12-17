@@ -400,6 +400,8 @@ export class Car {
       _c.set(nx * fn - tx / tl * ff, ny * fn - ty / tl * ff, nz * fn - tz / tl * ff);
       F.add(_c); _d.crossVectors(_a, _c); T.add(_d);
       imp += fn * dt;
+      // where the floor is grinding on a hard surface (read by the sparks; does not feed back into the physics)
+      if (!soil && fn > (this.sparkFn || 0)) { this.sparkFn = fn; (this.sparkAt || (this.sparkAt = new V3())).set(x, gy, z); }
     }
     this.scrape = imp;
   }

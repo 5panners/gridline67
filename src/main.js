@@ -11,6 +11,7 @@ import { Crowd } from './render/crowd.js';
 import { buildCar, buildCockpit, syncCar, loadCarModel } from './render/carmodel.js';
 import { SkidMarks } from './render/skidmarks.js';
 import { TyreSmoke } from './render/smoke.js';
+import { Debris } from './render/debris.js';
 import { CameraRig, VIEWS } from './render/cameras.js';
 import { AudioSystem } from './audio/audio.js';
 import { Input } from './ui/input.js';
@@ -100,7 +101,8 @@ function readMenu() {
 
 // ------------------------------------------------------------------ renderer & scene
 let renderer, scene, camera, rig, track, world, built = null, builtQuality = null;
-let skids = null, smoke = null, player = null, playerVis = null, cockpit = null, visuals = [], mirrorRT = null, mirrorCam = null;
+let debrisMs = 0;
+let skids = null, smoke = null, debris = null, player = null, playerVis = null, cockpit = null, visuals = [], mirrorRT = null, mirrorCam = null;
 let paused = false, running = false, hudOn = true, teleOn = false, lastT = 0, simTime = 0;
 let msgUntil = 0, finishShown = false, frameMs = 16, propsFx = null, skyFx = null, structures = null, crowd = null;
 const tele = { buf: [], t: 0 };
@@ -137,7 +139,7 @@ async function buildWorld(Q) {
   crowd.build(scene);
   await progress(0.9, 'Warming the Cosworth');
   await loadCarModel(renderer);
-  skids = new SkidMarks(scene); smoke = new TyreSmoke(scene);
+  skids = new SkidMarks(scene); smoke = new TyreSmoke(scene); debris = new Debris(scene);
   rig = new CameraRig(camera, track);
   if (Q.mirrors) {
     mirrorRT = new THREE.WebGLRenderTarget(256, 128);
@@ -171,7 +173,7 @@ function clearCars() {
 
 function startSession() {
   setup.close(); watch = null;
-  clearCars(); if (skids) skids.clear(); if (smoke) smoke.clear();
+  clearCars(); if (skids) skids.clear(); if (smoke) smoke.clear(); if (debris) debris.clear();
   const race = prefs.mode === 'race', nAI = parseInt(prefs.ai, 10);
   world = new World(track, { mode: prefs.mode, laps: parseInt(prefs.laps, 10) });
   const def = setupDef(CARS[prefs.car] || event.car), L = track.length, rivalDef = (r) => CARS[r.car] || event.car;
@@ -436,7 +438,7 @@ function loop(now) {
     ctl.brake = Math.max(ctl.brake, 0.3);
     if (prefs.aTC && player.rpm > 8000) ctl.throttle = Math.min(ctl.throttle, 0.05); // assisted: hold the revs for the drop
   }
-  if (!photo.freeze) { world.advance(dt); if (skids) skids.update(world.cars); if (smoke) smoke.update(dt, world.cars, camera, renderer); }
+  if (!photo.freeze) { world.advance(dt); if (skids) skids.update(world.cars); if (smoke) smoke.update(dt, world.cars, camera, renderer); if (debris) { const t0 = performance.now(); debris.update(dt, world.cars, camera, renderer); debrisMs += (performance.now() - t0 - debrisMs) * 0.05; } }
   // events
   for (const ev of world.events) {
     if (ev.type === 'start') { message('GO!', 1.5); if (audio.ready) audio.announce(); }
@@ -491,4 +493,4 @@ function loop(now) {
 
 buildMenu();
 // expose for debugging / automated checks
-window.__gridline = { get world() { return world; }, get player() { return player; }, get rig() { return rig; }, get frameMs() { return frameMs; }, get renderer() { return renderer; }, get camera() { return camera; }, get scene() { return scene; }, get audioWorklet() { return audio.worklet; }, get audio() { return audio; }, photo, get visuals() { return visuals; } };
+window.__gridline = { get world() { return world; }, get player() { return player; }, get rig() { return rig; }, get frameMs() { return frameMs; }, get renderer() { return renderer; }, get camera() { return camera; }, get scene() { return scene; }, get audioWorklet() { return audio.worklet; }, get audio() { return audio; }, photo, get visuals() { return visuals; }, get debris() { return debris; }, get debrisMs() { return debrisMs; } };
