@@ -236,6 +236,8 @@ function syncBrakeLight(vis, car, dt, camPos) {
   if (camPos) { _back.set(-1, 0, 0).applyQuaternion(vis.root.quaternion); _toCam.copy(camPos).sub(vis.root.position).normalize(); face = Math.max(0, _back.dot(_toCam) + 0.15) / 1.15; }
   const a = B.k * face;
   B.glow.visible = a > 0.01; B.glow.material.opacity = a;
+  // keep the glow readable further back: it never shrinks below ~0.9% of the distance (a few pixels at 100 m)
+  if (camPos) B.glow.scale.setScalar(Math.max(0.45, vis.root.position.distanceTo(camPos) * 0.009));
 }
 function buildLotusCar(car, livery, lod) {
   const root = new THREE.Group();
