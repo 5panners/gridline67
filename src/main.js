@@ -309,7 +309,9 @@ function updateHUD(dt) {
   boardEl.innerHTML = lines.join('');
   if (world.cars.length > 1) {
     const st = world.standings();
-    standEl.innerHTML = st.slice(0, 12).map((x, i) => `<div class="${x === c ? 'me' : ''}">${i + 1}. ${x.name}${x.timing.best && !race ? ' · ' + fmt(x.timing.best) : ''}</div>`).join('');
+    // top ten, and your own line below them when you are further back
+    const me = st.indexOf(c), row = (x, i) => `<div class="${x === c ? 'me' : ''}">${i + 1}. ${x.name}${x.timing.best && !race ? ' · ' + fmt(x.timing.best) : ''}</div>`;
+    standEl.innerHTML = st.slice(0, 10).map(row).join('') + (me >= 10 ? (me > 10 ? '<div style="opacity:.5">⋮</div>' : '') + row(c, me) : '');
   }
 }
 

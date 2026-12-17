@@ -187,6 +187,7 @@ class EngineProcessor extends AudioWorkletProcessor {
   process(inputs, outputs, params) {
     const o = outputs[0][0]; if (!o) return true;
     const P = {}; for (const k in params) P[k] = params[k][0];
+    if (P.gain < 1e-3) { o.fill(0); for (let c = 1; c < outputs[0].length; c++) outputs[0][c].fill(0); return true; }   // parked: a far rival, not rendered
     this.s.render(o, o.length, P);
     for (let c = 1; c < outputs[0].length; c++) outputs[0][c].set(o);
     return true;

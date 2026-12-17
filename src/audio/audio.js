@@ -148,7 +148,14 @@ export class AudioSystem {
     const fwd = cam.getWorldDirection(this._f || (this._f = new cam.position.constructor()));
     const rx = -fwd.z, rz = fwd.x; // listener right (xz)
     let rivSum = 0, rivPan = 0, rivBest = 0, rivPitch = 700;
+    // with a big field only the nearest rivals' engines are synthesised; the rest are parked (silent, no CPU)
+    const MAX_RIVALS = 8, near = new Set();
+    if (this.voices.size > MAX_RIVALS + 1) {
+      const r = [...this.voices.values()].filter(v => !v.isPlayer).map(v => [v, (v.car.pos.x - cam.position.x) ** 2 + (v.car.pos.z - cam.position.z) ** 2]);
+      r.sort((a, b) => a[1] - b[1]); for (let i = 0; i < MAX_RIVALS && i < r.length; i++) near.add(r[i][0]);
+    }
     for (const v of this.voices.values()) {
+      const parked = !v.isPlayer && near.size > 0 && !near.has(v);
       const c = v.car;
       const inCockpit = v.isPlayer && view === 'cockpit';
       let dist = 0, pan = 0, dop = 1, lpf = 15000, gain = 1;
@@ -182,7 +189,7 @@ export class AudioSystem {
       P('starter').setTargetAtTime(c.ctrl.starter && !c.engine.running ? 1 : 0, now, 0.01);
       const gbIn = Math.abs((c.wheels[2].omega + c.wheels[3].omega) / 2 * c.gearRatio(c.gear || 1)) / (2 * Math.PI) * 23 * v.doppler;
       P('whine').setTargetAtTime(c.gear > 1 ? gbIn : 0, now, 0.03);
-      P('gain').setTargetAtTime(1, now, 0.1);
+      if (parked) { P('gain').cancelScheduledValues(now); P('gain').setValueAtTime(0, now); } else P('gain').setTargetAtTime(1, now, 0.1);
       if (v.rec) {
         // real-recording layer: pitch follows rpm; fades in over 1,500 rpm above sampleLo; quieter on overrun
         const T = this.tuneFor(c.def), on = c.engine.running || (v.isPlayer && this.demo);
@@ -201,7 +208,7 @@ export class AudioSystem {
         v.rec.pk.gain.setTargetAtTime((T.sampleWail ?? 0) * (0.4 + 0.6 * load), now, 0.05);
         v.rec.pk.frequency.setTargetAtTime(Math.min(12000, (T.sampleWailHz ?? 2400) * Math.max(0.3, rpm / 10000)), now, 0.05);
       }
-      v.g.gain.setTargetAtTime(this.muted ? 0 : gain * (v.isPlayer ? 1 : 0.95), now, 0.04);
+      v.g.gain.setTargetAtTime(this.muted || parked ? 0 : gain * (v.isPlayer ? 1 : 0.95), now, 0.04);
       v.lp.frequency.setTargetAtTime(inCockpit ? 6500 : lpf, now, 0.05);
       v.pan.pan.setTargetAtTime(pan, now, 0.04);
       if (!v.isPlayer) {
