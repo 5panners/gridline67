@@ -54,7 +54,7 @@ MATS = {
     'steel': ((0.09, 0.095, 0.1), 0.85, 0.45), 'spring': ((0.6, 0.02, 0.03), 0.3, 0.4), 'tyreF': ((0.02, 0.02, 0.02), 0, 0.9),
     'tyreR': ((0.02, 0.02, 0.02), 0, 0.9), 'glass': ((0.4, 0.48, 0.46), 0, 0.05), 'wood': ((0.14, 0.04, 0.01), 0, 0.45),
     'overalls': ((0.06, 0.15, 0.4), 0, 0.85), 'skin': ((0.58, 0.27, 0.16), 0, 0.7), 'glove': ((0.25, 0.1, 0.025), 0, 0.8),
-    'helmet': ((0.87, 0.86, 0.8), 0, 0.3), 'leather': ((0.035, 0.03, 0.028), 0, 0.7),
+    'helmet': ((0.87, 0.86, 0.8), 0, 0.3), 'leather': ((0.035, 0.03, 0.028), 0, 0.7), 'magdark': ((0.12, 0.085, 0.04), 0.5, 0.45),
 }
 def M(key):
     m = bpy.data.materials.get(key)
@@ -196,249 +196,274 @@ def bool_cut(target, cutter, mat_key=None):
     except Exception: pass
     return m
 
+
+def rrect_prism(cx, cz, hx, hz, y0, y1, e=4.0, n=48, front_taper=0.0):
+    """vertical prism with a rounded-rectangle (superellipse) section; front_taper narrows the +z end"""
+    ring = []
+    for i in range(n):
+        t = 2 * pi * i / n; c, sn = cos(t), sin(t); k = 2 / e
+        z = hz * math.copysign(abs(c) ** k, c); x = hx * math.copysign(abs(sn) ** k, sn) * (1 - front_taper * max(0.0, z / hz))
+        ring.append((cx + x, cz + z))
+    V = [(x, y0, z) for x, z in ring] + [(x, y1, z) for x, z in ring]
+    F = [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)] + [tuple(range(n))[::-1], tuple(range(n, 2 * n))]
+    return V, F
+
 ROOT = empty('F312_Root')
 
 # =================================================================== the tub
-# sections [z, top, bottom, half width, squareness]: slab-sided riveted monocoque, low oval nose, straight rising
-# top line to the scuttle, a slight step where the scuttle panel sits proud of the nose cone, widest at the
-# cockpit, then tapering around the engine to the bell housing.
+# Long, low riveted cigar (measured off period side/plan views, 2.4 m wheelbase): the nose tip 0.68 m ahead of the
+# front axle at 0.30 m, a straight rising top line to the cockpit (0.645 m), flat floor at 0.145 m, near-parallel
+# sides 0.68 m across from the cockpit to the nose seam, a vertical bulkhead behind the seat, then low side
+# pontoons alongside the engine to the rear wheels.
 def sec(z, top, bot, w, e): return (z, (top + bot) / 2, w, (top - bot) / 2, e)
 SECTIONS = [
-    sec(1.86, 0.282, 0.19, 0.16, 2.3), sec(1.845, 0.305, 0.168, 0.205, 2.6), sec(1.80, 0.325, 0.150, 0.232, 3.0),
-    sec(1.70, 0.350, 0.133, 0.250, 3.4), sec(1.50, 0.394, 0.120, 0.265, 3.7), sec(1.25, 0.448, 0.115, 0.278, 3.8),
-    sec(1.00, 0.502, 0.112, 0.290, 3.8), sec(0.75, 0.553, 0.110, 0.300, 3.7), sec(0.58, 0.586, 0.110, 0.307, 3.6),
-    sec(0.555, 0.604, 0.108, 0.316, 3.5), sec(0.52, 0.626, 0.108, 0.319, 3.4), sec(0.42, 0.656, 0.109, 0.323, 3.3),
-    sec(0.28, 0.674, 0.110, 0.331, 3.4), sec(0.05, 0.668, 0.110, 0.342, 4.6), sec(-0.25, 0.658, 0.110, 0.345, 4.6),
-    sec(-0.45, 0.640, 0.115, 0.339, 4.2), sec(-0.58, 0.602, 0.120, 0.330, 4.0), sec(-0.72, 0.522, 0.125, 0.310, 3.8),
-    sec(-0.86, 0.442, 0.135, 0.270, 3.4), sec(-0.96, 0.372, 0.150, 0.222, 2.8), sec(-1.01, 0.330, 0.172, 0.165, 2.4),
+    sec(1.885, 0.335, 0.245, 0.10, 2.2), sec(1.878, 0.362, 0.212, 0.19, 2.5), sec(1.855, 0.385, 0.188, 0.245, 2.8),
+    sec(1.80, 0.405, 0.168, 0.282, 3.2), sec(1.70, 0.425, 0.155, 0.305, 3.6), sec(1.52, 0.458, 0.148, 0.320, 4.0),
+    sec(1.27, 0.500, 0.145, 0.328, 4.2), sec(1.00, 0.548, 0.145, 0.333, 4.3), sec(0.86, 0.570, 0.145, 0.335, 4.35),
+    sec(0.75, 0.590, 0.145, 0.336, 4.4), sec(0.62, 0.608, 0.145, 0.337, 4.5), sec(0.50, 0.624, 0.145, 0.338, 4.6),
+    sec(0.38, 0.636, 0.145, 0.339, 4.7), sec(0.25, 0.643, 0.145, 0.340, 4.8), sec(0.00, 0.647, 0.145, 0.341, 5.0),
+    sec(-0.25, 0.647, 0.145, 0.341, 5.0), sec(-0.345, 0.645, 0.145, 0.340, 5.0), sec(-0.358, 0.630, 0.145, 0.339, 5.0),
+    sec(-0.372, 0.476, 0.145, 0.337, 5.0), sec(-0.386, 0.462, 0.145, 0.336, 5.0), sec(-0.60, 0.460, 0.148, 0.334, 4.8),
+    sec(-0.82, 0.452, 0.155, 0.328, 4.4), sec(-0.93, 0.425, 0.165, 0.305, 3.6), sec(-0.985, 0.37, 0.18, 0.25, 2.8),
+    sec(-1.0, 0.33, 0.195, 0.17, 2.4),
 ]
 def ring_pt(s, t):
     z, yc, w, h, e = s; c, sn = cos(t), sin(t); k = 2 / e
     return (w * math.copysign(abs(c) ** k, c), yc + h * math.copysign(abs(sn) ** k, sn), z)
+def section_at(z):
+    for a, b in zip(SECTIONS, SECTIONS[1:]):
+        if a[0] >= z >= b[0]:
+            f = (a[0] - z) / (a[0] - b[0]); return [a[i] + (b[i] - a[i]) * f for i in range(5)]
+    return list(SECTIONS[-1])
+def tub_top(x, z):
+    z0, yc, w, h, e = section_at(z); u = min(0.999, abs(x) / w)
+    return yc + h * (1 - u ** e) ** (1 / e) + hump(x, z)
+def tub_side(y, z):
+    z0, yc, w, h, e = section_at(z); v = min(0.999, abs(y - yc) / h)
+    return w * (1 - v ** e) ** (1 / e)
 NR = 36
 tub = Mesh()
 V = [ring_pt(s, 2 * pi * j / NR) for s in SECTIONS for j in range(NR)]
 F = [(k * NR + j, (k + 1) * NR + j, (k + 1) * NR + (j + 1) % NR, k * NR + (j + 1) % NR) for k in range(len(SECTIONS) - 1) for j in range(NR)]
-nV = len(V); V.append((0, SECTIONS[0][1], SECTIONS[0][0] + 0.004)); V.append((0, SECTIONS[-1][1], SECTIONS[-1][0] - 0.006))
+nV = len(V); V.append((0, SECTIONS[0][1], SECTIONS[0][0] + 0.002)); V.append((0, SECTIONS[-1][1], SECTIONS[-1][0] - 0.004))
 F += [(nV, j, (j + 1) % NR) for j in range(NR)]
 F += [(nV + 1, (len(SECTIONS) - 1) * NR + (j + 1) % NR, (len(SECTIONS) - 1) * NR + j) for j in range(NR)]
+def hump(x, z):
+    # scuttle: a broad low dome over the dash, highest at the screen, fading out toward the filler cap
+    if z < 0.05 or z > 0.98: return 0.0
+    fz = (1 - ((z - 0.32) / (0.66 if z > 0.32 else 0.3)) ** 2); fx = 1 - (x / 0.25) ** 2
+    return 0.048 * max(0.0, fz) ** 1.2 * max(0.0, fx) ** 1.6
+V = [(x, y + (hump(x, z) if y > 0.45 else 0.0), z) for x, y, z in V]
 tub.add(V, F)
 TUB = make('F312_Tub', tub, 'paint', ROOT, recalc=True, mods=[('SUBSURF', dict(levels=1, render_levels=2))])
 
-# cockpit opening: an egg-shaped well (wide at the shoulders, narrowing toward the screen) down to the floor
-ck = Mesh(); ck.add(*ellipse_prism(0, -0.09, 0.272, 0.375, 0.28, 1.2, 48, egg=0.16))
-CK = make('Cut_Cockpit', ck, 'black', ROOT, recalc=True)
-bool_cut(TUB, CK)
-# nose intake: an oval mouth 9 cm deep; the radiator core is the dark face at the back
-ni = Mesh(); V, F = cyl(1, 1, 1, 40); ni.add(V, F, T(0, 0.236, 1.87) @ rx(pi / 2) @ S(0.150, 0.18, 0.054))
-NI = make('Cut_Intake', ni, 'crackle', ROOT, recalc=True)
-bool_cut(TUB, NI)
-for o in (CK, NI): o.hide_set(True)
+# cockpit: a long, wide opening (thin side walls) from the scuttle back to the bulkhead
+CKZ0, CKZ1, CKW = -0.345, 0.335, 0.296
+ck = Mesh(); ck.add(*rrect_prism(0, (CKZ0 + CKZ1) / 2, CKW, (CKZ1 - CKZ0) / 2, 0.26, 1.2, e=3.2, front_taper=0.18))
+CK = make('Cut_Cockpit', ck, 'black', ROOT, recalc=True); bool_cut(TUB, CK)
+# engine bay: a channel between the side pontoons
+eb = Mesh(); eb.add(*rrect_prism(0, -0.70, 0.236, 0.31, 0.25, 1.2, e=6))
+EB = make('Cut_EngineBay', eb, 'black', ROOT, recalc=True); bool_cut(TUB, EB)
+# nose intake: a wide rounded "mouth", dark inside
+ni = Mesh(); V, F = rrect_prism(0, 0, 0.168, 0.058, -0.09, 0.09, e=3.0, n=40)
+ni.add(V, F, T(0, 0.292, 1.86) @ rx(-pi / 2))
+NI = make('Cut_Intake', ni, 'crackle', ROOT, recalc=True); bool_cut(TUB, NI)
+for o in (CK, EB, NI): o.hide_set(True)
+rad = Mesh(); rad.add(*box(0.33, 0.11, 0.01), T(0, 0.292, 1.775))
+make('F312_Radiator', rad, 'crackle', ROOT, smooth=False)
 
-# radiator core inside the mouth (fine fins) and the polished lip ring
-rad = Mesh()
-rad.add(*box(0.27, 0.085, 0.01), T(0, 0.236, 1.788))
-for k in range(13): rad.add(*box(0.004, 0.085, 0.03), T(-0.12 + k * 0.02, 0.236, 1.80))
-make('F312_Radiator', rad, 'block', ROOT, smooth=False)
-lip = Mesh(); lip.add(*torus(1, 0.075, 40, 6), T(0, 0.236, 1.862) @ S(0.152, 0.056, 0.1))
-make('F312_IntakeLip', lip, 'alu', ROOT)
+# scuttle cowl ahead of the cockpit: a low hump over the dash and steering column, carrying the screen
+# low wraparound screen on the cowl's rear edge
+scr = Mesh(); V, F, _ = lathe([(0.205, 0.0), (0.212, 0.06)], 26, -1.15, 1.15, closed=False)
+scr.add(V, F, T(0, 0.682, 0.13) @ rx(-0.30))
+make('F312_Screen', scr, 'glass', ROOT)
+fr = Mesh(); fr.add(*torus(0.2055, 0.0035, 26, 4, 2.3), T(0, 0.682, 0.13) @ rx(-0.30) @ rx(pi / 2) @ rz(pi / 2 - 1.15))
+make('F312_ScreenFrame', fr, 'black', ROOT)
 
-# cockpit surround: padded leather roll along the rim of the opening, seat, floor and bulkhead
-def ck_ring(n=64, grow=0.0):
+# thin rubber edging around the cockpit opening, ribbed seat, floor, bulkhead
+def ck_ring(n=64):
     pts = []
-    for i in range(n + 1):
-        t = 2 * pi * i / n
-        x = (0.272 + grow) * sin(t) * (1 - 0.16 * max(0.0, cos(t)))
-        z = -0.09 + (0.375 + grow) * cos(t)
-        pts.append((x, z))
+    for i in range(n):
+        t = 2 * pi * i / n; c, sn = cos(t), sin(t); k = 2 / 3.2; hz = (CKZ1 - CKZ0) / 2
+        z = hz * math.copysign(abs(c) ** k, c); x = CKW * math.copysign(abs(sn) ** k, sn) * (1 - 0.18 * max(0.0, z / hz))
+        pts.append((x, (CKZ0 + CKZ1) / 2 + z))
     return pts
-def tub_top(x, z):
-    """height of the tub's upper surface at (x, z): interpolate the sections"""
-    for a, b in zip(SECTIONS, SECTIONS[1:]):
-        if a[0] >= z >= b[0]:
-            f = (a[0] - z) / (a[0] - b[0]); s = [a[i] + (b[i] - a[i]) * f for i in range(5)]
-            z0, yc, w, h, e = s; u = min(0.999, abs(x) / w)
-            return yc + h * (1 - u ** e) ** (1 / e)
-    return 0.6
-roll = [(x, tub_top(x, z) + 0.006, z) for x, z in ck_ring(72)]
-curve('F312_CockpitRoll', roll[:-1] + [roll[0]], 0.013, 'leather', res=1, bevel_res=1, parent=ROOT)
+roll = [(x, tub_top(x, z) + 0.002, z) for x, z in ck_ring(64)]
+curve('F312_CockpitEdge', roll + [roll[0]], 0.008, 'black', res=1, bevel_res=1, parent=ROOT)
 seat = Mesh()
-seat.add(*box(0.40, 0.045, 0.50), T(0, 0.30, -0.22))                                   # seat pan
-seat.add(*box(0.42, 0.34, 0.05), T(0, 0.45, -0.43) @ rx(-0.30))                       # seat back / bulkhead
-for s in (1, -1): seat.add(*box(0.05, 0.22, 0.42), T(s * 0.205, 0.40, -0.25))           # side bolsters
-make('F312_Seat', seat, 'leather', ROOT, recalc=True, mods=[('BEVEL', dict(width=0.012, segments=2))])
+seat.add(*box(0.50, 0.03, 0.66), T(0, 0.275, -0.02))                               # floor
+for k in range(9): seat.add(*cyl(0.022, 0.022, 0.46, 10), T(0, 0.31, -0.30 + k * 0.035) @ rz(pi / 2))           # ribbed seat pan
+for k in range(7): seat.add(*cyl(0.022, 0.022, 0.46, 10), T(0, 0.34 + k * 0.042, -0.335 - k * 0.006) @ rz(pi / 2))  # ribbed back
+make('F312_Seat', seat, 'leather', ROOT, recalc=True)
 
-# panel seams: nose cone joint ahead of the front suspension, the scuttle step, and the rivet rows on the flanks
-def section_curve(z, grow=1.006, upper_only=False, n=48):
-    s = next((q for q in SECTIONS if abs(q[0] - z) < 1e-6), None)
-    pts = []
-    rng = range(n + 1) if not upper_only else range(n // 2 + 1)
-    for j in rng:
-        t = (2 * pi if not upper_only else pi) * j / n * (1 if not upper_only else 2)
-        x, y, zz = ring_pt(s, t); pts.append((x * grow, s[1] + (y - s[1]) * grow, zz))
+# panel seams (nose cone joint at the front axle, cowl) and rivet rows
+def seam_at(z, grow=1.004, n=48, upper=False):
+    s = section_at(z); pts = []
+    for j in range(n + 1):
+        t = (pi if upper else 2 * pi) * j / n
+        x, y, zz = ring_pt(s, t); pts.append((x * grow, s[1] + (y - s[1]) * grow, z))
     return pts
-curve('F312_Seam_Nose', section_curve(1.25)[:-1] + [section_curve(1.25)[0]], 0.0028, 'black', res=1, bevel_res=0, parent=ROOT)
-curve('F312_Seam_Scuttle', section_curve(0.555, upper_only=True), 0.0032, 'black', res=1, bevel_res=0, parent=ROOT)
+curve('F312_Seam_Nose', seam_at(1.27), 0.0025, 'black', res=1, bevel_res=0, parent=ROOT)
 riv = Mesh()
+def rivet(x, y, z, s): riv.add(*sphere(0.0042, 4, 1, pi / 2), T(x, y, z) @ rz(s * pi / 2))
 for s in (1, -1):
-    for row_y, z0, z1 in ((0.150, 1.15, -0.55), (0.43, 0.5, -0.45)):
-        n = int((z0 - z1) / 0.07)
+    for row_y, z0, z1 in ((0.200, 1.2, -0.95), (0.600, 1.15, -0.30), (0.40, -0.40, -0.92)):
+        n = int((z0 - z1) / 0.065)
         for k in range(n + 1):
             z = z0 - (z0 - z1) * k / n
-            # find the flank surface x at this height
-            for a, b in zip(SECTIONS, SECTIONS[1:]):
-                if a[0] >= z >= b[0]:
-                    f = (a[0] - z) / (a[0] - b[0]); q = [a[i] + (b[i] - a[i]) * f for i in range(5)]
-                    zz, yc, w, h, e = q; v = min(0.999, abs(row_y - yc) / h); x = w * (1 - v ** e) ** (1 / e)
-                    riv.add(*sphere(0.0045, 5, 2, pi / 2), T(s * (x - 0.0015), row_y, z) @ rz(s * pi / 2))
-                    break
+            if row_y > 0.5 and CKZ0 < z < CKZ1: continue
+            x = tub_side(row_y, z)
+            if x > 0.05: rivet(s * (x - 0.0012), row_y, z, s)
+    for k in range(8):   # vertical rows at the nose joint and behind the cockpit
+        y = 0.18 + k * 0.045
+        for z in (1.25, -0.33):
+            if y < tub_top(0.3, z) - 0.02: rivet(s * (tub_side(y, z) - 0.0012), y, z, s)
 make('F312_Rivets', riv, 'alu', ROOT)
-
-# fuel filler, small vents
-misc = Mesh()
-misc.add(*cyl(0.042, 0.042, 0.02, 20), T(0, tub_top(0, 0.75) + 0.004, 0.75) @ rx(-0.22))
-make('F312_Filler', misc, 'chrome', ROOT)
-
-# wraparound screen on a polished frame
-scr = Mesh(); prof = [(0.216, -0.035), (0.238, 0.03)]
-V, F, _ = lathe(prof, 28, -1.2, 1.2, closed=False)
-scr.add(V, F, T(0, 0.70, 0.075) @ rx(-0.42))
-make('F312_Screen', scr, 'glass', ROOT)
-fr = Mesh(); fr.add(*torus(0.217, 0.004, 28, 5, 2.4), T(0, 0.70, 0.075) @ rx(-0.42) @ T(0, -0.035, 0) @ rx(pi / 2) @ rz(pi / 2 - 1.2))
-make('F312_ScreenFrame', fr, 'chrome', ROOT)
-
-# roll hoop and rear braces
-curve('F312_RollHoop', [(0.15, RIM - 0.02, -0.47), (0.145, 0.77, -0.49), (0.08, 0.855, -0.5), (0, 0.868, -0.5), (-0.08, 0.855, -0.5), (-0.145, 0.77, -0.49), (-0.15, RIM - 0.02, -0.47)], 0.0145, 'chrome', res=6, bevel_res=2, parent=ROOT)
-for s in (1, -1): curve(f'F312_HoopBrace_{"L" if s > 0 else "R"}', [(s * 0.07, 0.85, -0.51), (s * 0.15, 0.56, -0.9)], 0.009, 'chrome', poly=True, bevel_res=1, parent=ROOT)
-
-# mirrors faired into the cowl: a painted blister rising from the scuttle into a teardrop head, chrome rim
-mir = Mesh(); mrim = Mesh()
+# filler cap on the nose ahead of the cowl
+cap = Mesh(); cap.add(*cyl(0.038, 0.038, 0.016, 20), T(0, tub_top(0, 1.02) + 0.003, 1.02) @ rx(-0.18))
+make('F312_Filler', cap, 'chrome', ROOT, recalc=True)
+# small cooler plates on the flanks behind the cockpit
+cp = Mesh()
 for s in (1, -1):
-    x = s * 0.255; base = tub_top(x, 0.36); p = (x, base + 0.05, 0.33)
-    # one faired pod: a teardrop fairing growing out of the scuttle, swelling up and back into the mirror head
-    mir.add(*sphere(1, 14, 8), T(x, base + 0.012, 0.40) @ rx(0.28) @ S(0.034, 0.045, 0.11))
-    V, F = sphere(1, 14, 6, pi / 2)
-    mir.add(V, F, T(*p) @ rx(-pi / 2) @ S(0.048, 0.095, 0.032))
-    mrim.add(*torus(1, 0.085, 24, 5), T(*p) @ S(0.048, 0.032, 0.05))
+    for y in (0.27, 0.42): cp.add(*box(0.006, 0.045, 0.1), T(s * (tub_side(y, -0.45) + 0.002), y, -0.45))
+make('F312_Plates', cp, 'alu', ROOT, recalc=True)
+
+# roll hoop: black, tall and narrow, braced back to the engine; catch tanks behind it
+curve('F312_RollHoop', [(0.13, 0.60, -0.38), (0.125, 0.74, -0.39), (0.07, 0.815, -0.40), (0, 0.825, -0.40), (-0.07, 0.815, -0.40), (-0.125, 0.74, -0.39), (-0.13, 0.60, -0.38)], 0.0135, 'black', res=6, bevel_res=2, parent=ROOT)
+for s in (1, -1): curve(f'F312_HoopBrace_{"L" if s > 0 else "R"}', [(s * 0.09, 0.79, -0.41), (s * 0.17, 0.52, -0.78)], 0.008, 'black', poly=True, bevel_res=1, parent=ROOT)
+tk = Mesh()
+tk.add(*cyl(0.038, 0.038, 0.15, 16), T(0.075, 0.555, -0.46)); tk.add(*cyl(0.032, 0.032, 0.11, 16), T(-0.07, 0.54, -0.46))
+make('F312_CatchTanks', tk, 'alu', ROOT, recalc=True)
+
+# mirrors: round chrome heads on twin stalks either side of the screen
+mir = Mesh(); stl = Mesh()
+for s in (1, -1):
+    x = s * 0.285; z = 0.33; base = tub_top(x, z); p = (x, base + 0.072, z)
+    V, F = sphere(1, 16, 6, pi / 2)
+    mir.add(V, F, T(*p) @ rx(-pi / 2) @ S(0.052, 0.034, 0.036))
+    for dx in (-0.016, 0.016):
+        V, F, m = rod((x + dx, base - 0.01, z + 0.01), (x + dx * 0.6, p[1] - 0.02, z + 0.006), 0.0032, 6); stl.add(V, F, m)
     empty(f'F312_Mirror_{"L" if s > 0 else "R"}', T(*p), ROOT)
-make('F312_MirrorCowls', mir, 'paint', ROOT)
-make('F312_MirrorRims', mrim, 'chrome', ROOT)
+make('F312_MirrorHeads', mir, 'chrome', ROOT)
+make('F312_MirrorStalks', stl, 'black', ROOT)
 
-# =================================================================== engine: Tipo 242 60° V12, exhausts inside the vee
-E0, E1 = -0.60, -1.15; EC, EL = (E0 + E1) / 2, E0 - E1
-eng = Mesh(); alu = Mesh(); cams = Mesh(); crk = Mesh(); chrome = Mesh(); blk = Mesh()
-eng.add(*box(0.30, 0.20, EL), T(0, 0.30, EC))
-eng.add(*box(0.24, 0.09, EL - 0.06), T(0, 0.165, EC))                       # sump
+# nose top: two dark radiator outlets, laid on the surface once the tub is evaluated (see finish)
+VENTS = [(s * 0.135, 1.45, s * 0.45) for s in (1, -1)]
+
+# =================================================================== engine: Tipo 242 60° V12, injection outboard, exhausts in the vee
+E0, E1 = -0.42, -1.0; EC, EL = (E0 + E1) / 2, E0 - E1
+eng = Mesh(); alu = Mesh(); cams = Mesh(); stk = Mesh(); caps = Mesh(); gb = Mesh(); red = Mesh()
+eng.add(*box(0.27, 0.20, EL), T(0, 0.33, EC))
+eng.add(*box(0.20, 0.09, EL - 0.05), T(0, 0.2, EC))                                    # sump
 for s in (1, -1):
-    alu.add(*box(0.13, 0.10, EL - 0.02), T(s * 0.112, 0.43, EC) @ rz(-s * 0.52))   # heads
-    cams.add(*cyl(1, 1, 1, 14), T(s * 0.142, 0.497, EC) @ rx(pi / 2) @ S(0.046, EL - 0.03, 0.033) @ rz(0))  # cam covers
-    # injection: black inlet manifold plate outboard of each bank, six velocity stacks standing in it
-    crk.add(*box(0.10, 0.045, EL - 0.04), T(s * 0.232, 0.50, EC) @ rz(-s * 0.5))
+    eng.add(*box(0.12, 0.09, EL - 0.02), T(s * 0.105, 0.45, EC) @ rz(-s * 0.52))        # heads
+    cams.add(*cyl(1, 1, 1, 14), T(s * 0.13, 0.515, EC) @ rz(-s * 0.35) @ rx(pi / 2) @ S(0.05, EL - 0.04, 0.03))   # cam covers
+    alu.add(*box(0.09, 0.03, EL - 0.04), T(s * 0.215, 0.495, EC) @ rz(-s * 0.55))      # inlet manifolds
     for k in range(6):
-        z = E0 - 0.05 - k * (EL - 0.1) / 5
-        st, _, _ = lathe([(0.021, -0.03), (0.022, 0.02), (0.027, 0.045), (0.034, 0.055), (0.031, 0.06), (0.024, 0.052)], 10)
-        stack_m = T(s * 0.248, 0.53, z) @ rz(-s * 0.5)
-        chrome.add(st, lathe([(0.021, -0.03), (0.022, 0.02), (0.027, 0.045), (0.034, 0.055), (0.031, 0.06), (0.024, 0.052)], 10)[1], stack_m)
-        blk.add(*cyl(0.021, 0.021, 0.004, 12), stack_m @ T(0, 0.05, 0))             # dark throat
-    # spark-plug leads from the distributor along each bank
-    for k in range(6):
-        z = E0 - 0.05 - k * (EL - 0.1) / 5
-        curve(f'F312_Lead_{s}_{k}', [(s * 0.02, 0.56, E0 + 0.05), (s * 0.12, 0.56, z + 0.04), (s * 0.165, 0.515, z)], 0.0035, 'black', res=3, bevel_res=0, parent=ROOT)
-alu.add(*cyl(0.08, 0.08, 0.07, 18), T(0, 0.30, E0 + 0.02) @ rx(pi / 2))           # timing cover
-alu.add(*cyl(0.035, 0.035, 0.08, 12), T(0, 0.52, E0 + 0.01) @ rx(pi / 2))          # distributor
-# bell housing, gearbox, oil tank, rear crossmember
-alu.add(*cyl(0.125, 0.115, 0.11, 18), T(0, 0.28, -1.21) @ rx(pi / 2))
-alu.add(*box(0.24, 0.20, 0.38), T(0, 0.28, -1.43))
-alu.add(*box(0.17, 0.08, 0.12), T(0, 0.42, -1.43))
-alu.add(*cyl(0.06, 0.06, 0.26, 14), T(0, 0.28, -1.43) @ rz(pi / 2))                # diff side plates
-make('F312_Block', eng, 'block', ROOT, recalc=True, mods=[('BEVEL', dict(width=0.012, segments=2))])
-make('F312_Castings', alu, 'alu', ROOT, recalc=True, mods=[('BEVEL', dict(width=0.008, segments=1))])
+        z = E0 - 0.045 - k * (EL - 0.09) / 5
+        m = T(s * 0.262, 0.545, z) @ rz(-s * 0.55)
+        stk.add(*cyl(0.021, 0.023, 0.085, 12), m)                                        # black injection stacks
+        caps.add(*sphere(0.026, 10, 3, pi / 2), m @ T(0, 0.045, 0) @ rx(pi))            # chrome gauze domes
+    for k in range(6):   # plug leads along each bank
+        z = E0 - 0.045 - k * (EL - 0.09) / 5
+        curve(f'F312_Lead_{s}_{k}', [(s * 0.02, 0.58, E0 + 0.02), (s * 0.10, 0.57, z + 0.03), (s * 0.15, 0.535, z)], 0.003, 'black', res=3, bevel_res=0, parent=ROOT)
+alu.add(*cyl(0.075, 0.075, 0.06, 18), T(0, 0.33, E0 + 0.01) @ rx(pi / 2))               # timing cover
+alu.add(*cyl(0.12, 0.11, 0.1, 18), T(0, 0.29, E1 - 0.05) @ rx(pi / 2))                  # bell housing
+# gearbox: house-shaped casing behind the axle, red cap on the end
+pent = [(-0.12, 0.17), (0.12, 0.17), (0.12, 0.36), (0, 0.45), (-0.12, 0.36)]
+z0g, z1g = -1.08, -1.56
+V = [(x, y, z0g) for x, y in pent] + [(x, y, z1g) for x, y in pent]
+F = [(i, (i + 1) % 5, 5 + (i + 1) % 5, 5 + i) for i in range(5)] + [(0, 1, 2, 3, 4), (9, 8, 7, 6, 5)]
+gb.add(V, F)
+gb.add(*cyl(0.06, 0.06, 0.30, 16), T(0, 0.27, -1.2) @ rz(pi / 2))                       # diff side covers
+red.add(*cyl(0.048, 0.048, 0.08, 18), T(0, 0.27, -1.60) @ rx(pi / 2))
+alu.add(*cyl(0.03, 0.03, 0.012, 18), T(0, 0.27, -1.645) @ rx(pi / 2))
+make('F312_Block', eng, 'block', ROOT, recalc=True, mods=[('BEVEL', dict(width=0.01, segments=1))])
+make('F312_Castings', alu, 'alu', ROOT, recalc=True, mods=[('BEVEL', dict(width=0.006, segments=1))])
 make('F312_CamCovers', cams, 'cam', ROOT, recalc=True)
-make('F312_Manifolds', crk, 'crackle', ROOT, recalc=True, mods=[('BEVEL', dict(width=0.006, segments=1))])
-make('F312_Stacks', chrome, 'chrome', ROOT)
-make('F312_StackThroats', blk, 'black', ROOT)
-curve('F312_Crossmember', [(-0.33, 0.32, -1.18), (0.33, 0.32, -1.18)], 0.013, 'alu', poly=True, bevel_res=1, parent=ROOT)
-# exhausts: primaries rise out of the vee, knot over the cam covers and run back in two three-into-one
-# collectors per bank to long megaphone tailpipes past the gearbox
+make('F312_Stacks', stk, 'black', ROOT, recalc=True)
+make('F312_StackDomes', caps, 'chrome', ROOT)
+make('F312_Gearbox', gb, 'block', ROOT, recalc=True, mods=[('BEVEL', dict(width=0.012, segments=2))])
+make('F312_GearboxCap', red, 'spring', ROOT, recalc=True)
+curve('F312_Crossmember', [(-0.30, 0.34, -1.05), (0.30, 0.34, -1.05)], 0.012, 'alu', poly=True, bevel_res=1, parent=ROOT)
+# exhausts: twelve primaries rise out of the vee and gather into four big chrome pipes running back over the gearbox
+TAILS = [(-0.12, -1.66), (-0.045, -1.74), (0.045, -1.74), (0.12, -1.66)]
 for s in (1, -1):
     for k in range(6):
-        z = E0 - 0.05 - k * (EL - 0.1) / 5; grp = 0 if k < 3 else 1; cx = s * (0.155 if grp == 0 else 0.075)
-        curve(f'F312_Primary_{s}_{k}', [(s * 0.04, 0.46, z), (s * 0.032, 0.60, z - 0.02), (s * (0.06 + 0.03 * (k % 3)), 0.672, z - 0.1), (cx, 0.668, min(z - 0.25, -1.12))], 0.0205, 'exhaust', res=6, bevel_res=1, parent=ROOT)
-    for cx in (0.075, 0.155):
-        x = s * cx
-        curve(f'F312_Tail_{s}_{cx}', [(x, 0.668, -1.1), (x, 0.672, -1.4), (x * 1.05, 0.69, -1.65), (x * 1.08, 0.70, -1.84)], 0.031, 'exhaust', res=6, bevel_res=1, parent=ROOT)
-        mega = Mesh(); V, F, _ = lathe([(0.031, 0), (0.036, 0.05), (0.04, 0.07), (0.037, 0.072)], 16)
-        mega.add(V, F, T(x * 1.08, 0.70, -1.84) @ rx(-pi / 2 + 0.05))
-        make(f'F312_Mega_{s}_{cx}', mega, 'exhaust', ROOT)
+        z = E0 - 0.045 - k * (EL - 0.09) / 5; tx = s * (0.12 if k < 3 else 0.045)
+        curve(f'F312_Primary_{s}_{k}', [(s * 0.045, 0.50, z), (s * 0.04, 0.63, z - 0.03), (s * (0.03 + 0.03 * (k % 3)), 0.70, z - 0.13), (tx, 0.66, max(-0.98, z - 0.35))], 0.019, 'chrome', res=6, bevel_res=1, parent=ROOT)
+for tx, tz in TAILS:
+    curve(f'F312_Tail_{tx}', [(tx * 0.9, 0.665, -0.95), (tx, 0.63, -1.2), (tx, 0.60, -1.45), (tx * 1.02, 0.585, tz)], 0.034, 'chrome', res=8, bevel_res=2, parent=ROOT, caps=False)
+    ring = Mesh(); ring.add(*torus(0.034, 0.004, 18, 4), T(tx * 1.02, 0.585, tz))
+    make(f'F312_TailLip_{tx}', ring, 'chrome', ROOT)
+    inner = Mesh(); inner.add(*cyl(0.031, 0.031, 0.003, 16), T(tx * 1.02, 0.585, tz + 0.03) @ rx(pi / 2))
+    make(f'F312_TailSoot_{tx}', inner, 'black', ROOT, recalc=True)
 
-# =================================================================== suspension (polished tube, steel links, red springs)
-sus = Mesh(); stl = Mesh(); dmp = Mesh()
+# =================================================================== suspension
+sus = Mesh(); lnk = Mesh(); dmp = Mesh()
 def tube(m, a, b, r, seg=8): V, F, mm = rod(a, b, r, seg); m.add(V, F, mm)
 for s in (1, -1):
     hx = s * (TF - 0.075)
-    tube(sus, (hx, 0.17, ZF), (s * 0.17, 0.18, ZF + 0.17), 0.011)                   # lower wishbone
-    tube(sus, (hx, 0.17, ZF), (s * 0.17, 0.18, ZF - 0.17), 0.011)
-    tube(sus, (hx, 0.40, ZF), (s * 0.20, 0.47, ZF + 0.02), 0.016)                    # top rocker into the tub
-    tube(stl, (hx, 0.24, ZF + 0.08), (s * 0.16, 0.25, ZF + 0.12), 0.008)             # track rod
+    tube(sus, (hx, 0.17, ZF), (s * 0.20, 0.17, ZF + 0.26), 0.011)                 # lower wishbone
+    tube(sus, (hx, 0.17, ZF), (s * 0.20, 0.17, ZF - 0.22), 0.011)
+    tube(sus, (hx, 0.41, ZF), (s * 0.24, 0.47, ZF + 0.02), 0.017)                  # top rocker into the tub
+    tube(lnk, (hx, 0.25, ZF + 0.08), (s * 0.18, 0.25, ZF + 0.13), 0.008)           # track rod
     rx_ = s * (TR - 0.09)
-    tube(sus, (rx_, 0.18, ZR), (s * 0.12, 0.16, ZR + 0.17), 0.012)                   # rear lower wishbone
-    tube(sus, (rx_, 0.18, ZR), (s * 0.12, 0.16, ZR - 0.15), 0.012)
-    tube(sus, (rx_, 0.44, ZR), (s * 0.14, 0.46, ZR - 0.1), 0.011)                    # top link
-    tube(sus, (rx_, 0.21, ZR + 0.03), (s * 0.30, 0.26, -0.62), 0.011)                # radius rods to the tub
-    tube(sus, (rx_, 0.42, ZR + 0.03), (s * 0.30, 0.44, -0.64), 0.011)
-    tube(stl, (s * 0.12, 0.28, ZR - 0.03), (rx_, RR, ZR), 0.018, 10)                  # driveshaft
-    c0, c1 = Vector((s * (TR - 0.17), 0.22, ZR + 0.02)), Vector((s * 0.19, 0.55, ZR + 0.12))
-    tube(dmp, tuple(c0), tuple(c0.lerp(c1, 0.75)), 0.017, 10); tube(sus, tuple(c0.lerp(c1, 0.7)), tuple(c1), 0.009)
-    # coil spring
+    tube(sus, (rx_, 0.17, ZR), (s * 0.13, 0.15, ZR + 0.15), 0.012)                 # rear lower wishbone
+    tube(sus, (rx_, 0.17, ZR), (s * 0.13, 0.15, ZR - 0.17), 0.012)
+    tube(sus, (rx_, 0.44, ZR), (s * 0.12, 0.42, ZR - 0.05), 0.012)                 # top transverse link
+    tube(sus, (rx_, 0.20, ZR + 0.03), (s * 0.30, 0.22, -0.66), 0.011)              # radius rods forward to the pontoons
+    tube(sus, (rx_, 0.42, ZR + 0.03), (s * 0.30, 0.42, -0.70), 0.011)
+    tube(lnk, (s * 0.12, 0.27, ZR - 0.02), (rx_, RR, ZR), 0.018, 10)                # driveshaft
+    c0, c1 = Vector((s * (TR - 0.16), 0.20, ZR + 0.03)), Vector((s * 0.18, 0.52, ZR + 0.10))
+    tube(dmp, tuple(c0), tuple(c0.lerp(c1, 0.75)), 0.016, 10); tube(sus, tuple(c0.lerp(c1, 0.7)), tuple(c1), 0.009)
     d = (c1 - c0); L = d.length; d.normalize(); u = Vector((1, 0, 0)) if abs(d.x) < 0.9 else Vector((0, 0, 1))
-    v1 = d.cross(u).normalized(); v2 = d.cross(v1)
-    a0 = c0.lerp(c1, 0.12); pts = []
+    v1 = d.cross(u).normalized(); v2 = d.cross(v1); a0 = c0.lerp(c1, 0.12); pts = []
     for i in range(6 * 9 + 1):
         t = i / (6 * 9); an = t * 6 * 2 * pi
-        pts.append(tuple(a0 + d * (t * L * 0.72) + v1 * (cos(an) * 0.031) + v2 * (sin(an) * 0.031)))
-    curve(f'F312_Spring_{s}', pts, 0.006, 'spring', poly=True, bevel_res=0, parent=ROOT)
-# anti-roll bar across the back
-tube(stl, (-0.42, 0.40, ZR - 0.12), (0.42, 0.40, ZR - 0.12), 0.008)
-make('F312_Suspension', sus, 'alu', ROOT)
-make('F312_Links', stl, 'steel', ROOT)
+        pts.append(tuple(a0 + d * (t * L * 0.72) + v1 * (cos(an) * 0.030) + v2 * (sin(an) * 0.030)))
+    curve(f'F312_Spring_{s}', pts, 0.0055, 'black', poly=True, bevel_res=0, parent=ROOT)
+tube(lnk, (-0.40, 0.46, ZR - 0.10), (0.40, 0.46, ZR - 0.10), 0.009)                  # rear anti-roll bar
+make('F312_Suspension', sus, 'chrome', ROOT)
+make('F312_Links', lnk, 'steel', ROOT)
 make('F312_Dampers', dmp, 'black', ROOT)
 
 # =================================================================== driver (torso; the arms are jointed in the game)
 drv = Mesh()
-drv.add(*sphere(1, 16, 10), T(0, 0.50, -0.22) @ rx(-0.25) @ S(0.17, 0.17, 0.12))      # torso
-drv.add(*sphere(1, 16, 8), T(0, 0.655, -0.16) @ S(0.215, 0.07, 0.085))                 # shoulders
+drv.add(*sphere(1, 16, 10), T(0, 0.48, -0.18) @ rx(-0.3) @ S(0.17, 0.17, 0.12))     # torso
+drv.add(*sphere(1, 16, 8), T(0, 0.635, -0.15) @ S(0.21, 0.065, 0.085))               # shoulders
 make('F312_Driver', drv, 'overalls', ROOT, recalc=True)
-nk = Mesh(); nk.add(*cyl(0.048, 0.052, 0.1, 12), T(0, 0.72, -0.13) @ rx(0.3)); make('F312_Neck', nk, 'skin', ROOT, recalc=True)
-HEAD = empty('F312_Head', T(0, 0.8, -0.1), ROOT)
+nk = Mesh(); nk.add(*cyl(0.048, 0.052, 0.1, 12), T(0, 0.70, -0.12) @ rx(0.3)); make('F312_Neck', nk, 'skin', ROOT, recalc=True)
+HY = 0.79
+HEAD = empty('F312_Head', T(0, HY, -0.1), ROOT)
 hm = Mesh()
-hm.add(*sphere(0.128, 24, 14), T(0, 0.815, -0.1) @ S(1, 1.0, 1.08))
-hm.add(*sphere(1, 20, 6, pi / 2), T(0, 0.893, -0.005) @ rx(0.45) @ S(0.112, 0.014, 0.1))   # peak
+hm.add(*sphere(0.128, 24, 14), T(0, HY, -0.1) @ S(1, 1.0, 1.08))
+hm.add(*sphere(1, 20, 6, pi / 2), T(0, HY + 0.078, -0.005) @ rx(0.45) @ S(0.112, 0.014, 0.1))   # peak
 make('F312_Helmet', hm, 'helmet', HEAD, recalc=True)
-face = Mesh(); face.add(*sphere(0.098, 18, 12), T(0, 0.79, -0.042)); make('F312_Face', face, 'skin', HEAD, recalc=True)
+face = Mesh(); face.add(*sphere(0.088, 16, 10), T(0, HY - 0.03, -0.06)); make('F312_Face', face, 'skin', HEAD, recalc=True)
 gg = Mesh()
-gg.add(*torus(0.131, 0.011, 28, 5, pi * 1.2), T(0, 0.83, -0.1) @ rx(pi / 2) @ S(1, 1.08, 1) @ rz(0.9 * pi))
-for s in (1, -1): gg.add(*cyl(0.034, 0.036, 0.03, 16), T(s * 0.045, 0.825, 0.048) @ rx(pi / 2))
+gg.add(*torus(0.131, 0.011, 28, 5, pi * 1.2), T(0, HY + 0.015, -0.1) @ rx(pi / 2) @ S(1, 1.08, 1) @ rz(0.9 * pi))
+for s in (1, -1): gg.add(*cyl(0.034, 0.036, 0.03, 16), T(s * 0.045, HY + 0.01, 0.048) @ rx(pi / 2))
 make('F312_GoggleStrap', gg, 'black', HEAD, recalc=True)
 lens = Mesh()
-for s in (1, -1): lens.add(*cyl(0.029, 0.029, 0.004, 16), T(s * 0.045, 0.825, 0.064) @ rx(pi / 2))
+for s in (1, -1): lens.add(*cyl(0.029, 0.029, 0.004, 16), T(s * 0.045, HY + 0.01, 0.064) @ rx(pi / 2))
 make('F312_Goggles', lens, 'chrome', HEAD, recalc=True)
-# white helmet stripe and visor lip
-hs = Mesh(); hs.add(*torus(0.131, 0.006, 40, 4, pi), T(0, 0.815, -0.1) @ ry(pi / 2) @ S(1, 1, 1.08)); make('F312_HelmetStripe', hs, 'paint', HEAD)
+hs = Mesh(); hs.add(*torus(0.131, 0.006, 40, 4, pi), T(0, HY, -0.1) @ ry(pi / 2) @ S(1, 1, 1.08)); make('F312_HelmetStripe', hs, 'paint', HEAD)
 
-# =================================================================== steering wheel (local: rim in xy, column along +z)
-STEER = empty('F312_Steer', T(0, 0.585, 0.15) @ rx(0.42), ROOT)
-SW = T(0, 0.585, 0.15) @ rx(0.42)
-sw = Mesh(); sw.add(*torus(0.165, 0.0135, 48, 8), SW); make('F312_SteerRim', sw, 'wood', STEER)
+# =================================================================== steering wheel (local: rim in xy, column along +z): black leather rim, alloy spokes
+SW = T(0, 0.575, 0.12) @ rx(0.42)
+STEER = empty('F312_Steer', SW, ROOT)
+sw = Mesh(); sw.add(*torus(0.16, 0.0135, 48, 8), SW); make('F312_SteerRim', sw, 'leather', STEER)
 sp = Mesh()
 for a in (0, pi, -pi / 2):
-    V, F = box(0.152, 0.024, 0.004); sp.add(V, F, SW @ rz(a) @ T(0.088, 0, 0.012))
+    V, F = box(0.146, 0.026, 0.004); sp.add(V, F, SW @ rz(a) @ T(0.085, 0, 0.012))
 make('F312_SteerSpokes', sp, 'alu', STEER, recalc=True, smooth=False)
 bs = Mesh(); bs.add(*cyl(0.036, 0.042, 0.045, 18), SW @ T(0, 0, 0.028) @ rx(pi / 2)); bs.add(*cyl(0.018, 0.018, 0.22, 10), SW @ T(0, 0, 0.15) @ rx(pi / 2))
 make('F312_SteerBoss', bs, 'black', STEER, recalc=True)
-badge = Mesh(); badge.add(*cyl(0.022, 0.022, 0.004, 18), SW @ T(0, 0, 0.004) @ rx(pi / 2)); make('F312_HornPush', badge, 'chrome', STEER, recalc=True)
+badge = Mesh(); badge.add(*cyl(0.022, 0.022, 0.004, 18), SW @ T(0, 0, 0.004) @ rx(pi / 2)); make('F312_HornPush', badge, 'mag', STEER, recalc=True)
 
-# =================================================================== dash: black crackle panel with chrome bezels for the live gauges
-DM = T(0, 0.655, 0.25) @ rx(0.45)
+# =================================================================== dash: black crackle panel under the cowl with chrome bezels for the live gauges
+DM = T(0, 0.640, 0.24) @ rx(0.45)
 DASH = empty('F312_Dash', DM, ROOT)
 dp = Mesh(); dp.add(*box(0.46, 0.105, 0.02), DM); make('F312_DashPanel', dp, 'crackle', DASH, recalc=True, mods=[('BEVEL', dict(width=0.006, segments=2))])
 bz = Mesh()
@@ -446,51 +471,68 @@ for gx, gy, gr in ((0, 0.008, 0.042), (0.1, 0.004, 0.027), (-0.1, 0.004, 0.027),
     bz.add(*torus(gr + 0.003, 0.0035, 20, 4), DM @ T(gx, gy, -0.012))
 make('F312_DashBezels', bz, 'chrome', DASH)
 
-# =================================================================== wheels: cast magnesium five-spoke, knock-off spinner, cross-ply tyres
+# =================================================================== wheels: gold magnesium rims, dark five-spoke star, plain centre nut
 def wheel(c):
     front, s = c[0] == 'F', (1 if c[1] == 'L' else -1)
     R = RF if front else RR; W = 0.20 if front else 0.32; hw = W / 2; rim = 0.19
     hub = T(s * (TF if front else TR), R, ZF if front else ZR)
     node = empty('F312_Wheel_' + c, hub, ROOT)
-    # tyre: lathe about the axle (model x); UV: u around, v along the profile (12 points, see tyreTex in the game)
     prof = [(rim, -hw * 0.98), (rim + 0.03, -hw * 1.02), (R - 0.05, -hw * 1.04), (R - 0.022, -hw * 0.98), (R - 0.006, -hw * 0.82), (R, -hw * 0.5),
             (R, hw * 0.5), (R - 0.006, hw * 0.82), (R - 0.022, hw * 0.98), (R - 0.05, hw * 1.04), (rim + 0.03, hw * 1.02), (rim, hw * 0.98)]
-    ty = Mesh(); V, F, U = lathe(prof, 48, uv=True); U = [[(1 - u, v) if s > 0 else (1 - u, 1 - v) for u, v in f] for f in U]   # lettering reads from outside on both sides
+    ty = Mesh(); V, F, U = lathe(prof, 48, uv=True)
+    U = [[(1 - u, v) if s > 0 else (1 - u, 1 - v) for u, v in f] for f in U]   # sidewall lettering reads from outside on both sides
     ty.add(V, F, hub @ rz(-pi / 2), U)
     make(f'F312_Tyre_{c}', ty, 'tyreF' if front else 'tyreR', node)
     mg = Mesh()
-    mg.add(*cyl(rim, rim, W * 0.94, 32, caps=False), hub @ rz(pi / 2))                                   # barrel
-    fx = s * hw * 0.62
+    mg.add(*cyl(rim, rim, W * 0.94, 32, caps=False), hub @ rz(pi / 2))                                   # deep gold barrel
     lipV, lipF, _ = lathe([(rim - 0.004, -0.004), (rim + 0.012, 0.0), (rim + 0.012, 0.008), (rim - 0.004, 0.01)], 32)
-    mg.add(lipV, lipF, hub @ T(s * hw * 0.97, 0, 0) @ rz(-s * pi / 2))                                     # outer rim flange
-    mg.add(*cyl(0.192, 0.192, 0.012, 32), hub @ T(fx + s * 0.002, 0, 0) @ rz(pi / 2))                       # face ring backing
-    for k in range(5):                                                                                       # broad tapered spokes
-        a = k / 5 * 2 * pi
-        sv = [(0, 0.04, -0.052), (0, 0.186, -0.034), (0, 0.186, 0.034), (0, 0.04, 0.052)]
-        V = [(x0 + dx, y, z) for dx in (0.0, s * 0.03) for (x0, y, z) in sv]
-        F = [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)]
-        mg.add(V, F, hub @ T(fx - s * 0.004, 0, 0) @ rx(a))
-    mg.add(*cyl(0.062, 0.072, 0.065, 20), hub @ T(fx + s * 0.012, 0, 0) @ rz(pi / 2))                     # hub boss
+    mg.add(lipV, lipF, hub @ T(s * hw * 0.97, 0, 0) @ rz(-s * pi / 2))                                     # outer flange
     make(f'F312_Rim_{c}', mg, 'mag', node, recalc=True)
-    sp = Mesh()                                                                                              # three-eared knock-off
-    sp.add(*cyl(0.034, 0.04, 0.035, 12), hub @ T(fx + s * 0.06, 0, 0) @ rz(pi / 2))
-    for k in range(3):
-        a = k / 3 * 2 * pi
-        sp.add(*box(0.02, 0.085, 0.014), hub @ T(fx + s * 0.07, 0, 0) @ rx(a) @ T(0, 0.055, 0))
-    make(f'F312_Spinner_{c}', sp, 'chrome', node, recalc=True, mods=[('BEVEL', dict(width=0.004, segments=1))])
-    dk = Mesh()
-    dk.add(*cyl(0.13, 0.13, 0.012, 28), hub @ T(-s * hw * 0.4, 0, 0) @ rz(pi / 2))                          # brake disc
+    fx = s * hw * 0.25                                                                                       # star set deep in the dish
+    st = Mesh()
+    st.add(*cyl(0.188, 0.188, 0.01, 32), hub @ T(fx - s * 0.006, 0, 0) @ rz(pi / 2))                       # web
+    for k in range(5):
+        a = k / 5 * 2 * pi
+        sv = [(0, 0.045, -0.05), (0, 0.186, -0.026), (0, 0.186, 0.026), (0, 0.045, 0.05)]
+        V = [(dx, y, z) for dx in (0.0, s * 0.032) for (_, y, z) in sv]
+        F = [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)]
+        st.add(V, F, hub @ T(fx, 0, 0) @ rx(a))
+    st.add(*cyl(0.058, 0.066, 0.07, 20), hub @ T(fx + s * 0.03, 0, 0) @ rz(pi / 2))                       # hub boss
+    make(f'F312_Star_{c}', st, 'magdark', node, recalc=True)
+    nut = Mesh(); nut.add(*cyl(0.036, 0.036, 0.05, 6), hub @ T(fx + s * 0.075, 0, 0) @ rz(pi / 2))
+    nut.add(*cyl(0.022, 0.026, 0.03, 12), hub @ T(fx + s * 0.11, 0, 0) @ rz(pi / 2))
+    make(f'F312_Nut_{c}', nut, 'alu', node, recalc=True, mods=[('BEVEL', dict(width=0.003, segments=1))])
+    dk = Mesh(); dk.add(*cyl(0.13, 0.13, 0.012, 28), hub @ T(-s * hw * 0.45, 0, 0) @ rz(pi / 2))
     make(f'F312_Disc_{c}', dk, 'steel', node, recalc=True)
-    well = Mesh(); well.add(*cyl(0.188, 0.188, 0.004, 32), hub @ T(-s * hw * 0.05, 0, 0) @ rz(pi / 2))
-    make(f'F312_Well_{c}', well, 'black', node, recalc=True)
     up = empty('F312_Upright_' + c, hub, ROOT)
-    ca = Mesh(); ca.add(*box(0.05, 0.09, 0.075), hub @ T(-s * hw * 0.4, 0.105, -0.06) @ rx(0.6))
+    ca = Mesh(); ca.add(*box(0.05, 0.09, 0.075), hub @ T(-s * hw * 0.45, 0.105, -0.06) @ rx(0.6))
     make(f'F312_Caliper_{c}', ca, 'black', up, recalc=True, mods=[('BEVEL', dict(width=0.008, segments=2))])
-    ut = Mesh(); ut.add(*box(0.05, 0.26, 0.07), hub @ T(-s * (hw * 0.45 + 0.05), 0.02, 0))
-    make(f'F312_UprightBody_{c}', ut, 'alu', up, recalc=True, mods=[('BEVEL', dict(width=0.01, segments=2))])
+    ut = Mesh(); ut.add(*box(0.06, 0.28, 0.08), hub @ T(-s * (hw * 0.5 + 0.05), 0.02, 0))
+    make(f'F312_UprightBody_{c}', ut, 'block', up, recalc=True, mods=[('BEVEL', dict(width=0.012, segments=2))])
 for c in ('FL', 'FR', 'RL', 'RR'): wheel(c)
 
 # =================================================================== finish
+# nose-top outlets: teardrops projected onto the evaluated tub
+from mathutils.bvhtree import BVHTree
+dg = bpy.context.evaluated_depsgraph_get()
+tub_eval = TUB.evaluated_get(dg)
+bvh = BVHTree.FromObject(tub_eval, dg)
+vm = Mesh()
+for cx, cz, ang in VENTS:
+    n = 20; ring = []
+    for i in range(n):
+        t = 2 * pi * i / n
+        lx, lz = 0.032 * sin(t) * (1 - 0.45 * max(0.0, -cos(t))), 0.09 * cos(t)   # pointed toward the back
+        ring.append((cx + lx * cos(ang) + lz * sin(ang), cz - lx * sin(ang) + lz * cos(ang)))
+    pts = []
+    for x, z in [(cx, cz)] + ring:
+        hit = bvh.ray_cast(B((x, 1.5, z)), B((0, -1, 0)))
+        loc, nrm = hit[0], hit[1]
+        g = MI3.inverted() @ (loc + nrm * 0.0018); pts.append(tuple(g))
+    a, b, c = (Vector(pts[k]) for k in (0, 1, 2))
+    up = (b - a).cross(c - a).y > 0                                  # faces must point up out of the bodywork
+    vm.add(pts, [(0, 1 + i, 1 + (i + 1) % n) if up else (0, 1 + (i + 1) % n, 1 + i) for i in range(n)])
+make('F312_NoseVents', vm, 'black', ROOT, recalc=False)
 # the .blend keeps everything live (modifiers, curves, cutters) for editing
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'ferrari312.blend'))
 # export copy: curves to meshes, modifiers applied, cutters dropped, normals split at hard edges (> 40 degrees)
@@ -508,4 +550,4 @@ for o in COLL.objects:
 for o in COLL.objects: o.select_set(True)
 bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, 'ferrari312_raw.glb'), export_format='GLB', use_selection=False, export_apply=False,
                           export_yup=True, export_normals=True, export_materials='EXPORT')
-print('TRIS', tris); print(sorted(PER, reverse=True))
+print('TRIS', tris); print(sorted(PER, reverse=True)[:16])

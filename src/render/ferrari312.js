@@ -33,6 +33,7 @@ function mats(env) {
     cam: std({ color: 0xa9aaa6, roughness: 0.55, metalness: 0.75 }),       // sand-cast cam covers
     block: std({ color: 0x6e6f6c, roughness: 0.6, metalness: 0.6 }),
     mag: std({ color: 0xc8993c, roughness: 0.4, metalness: 0.45, side: THREE.DoubleSide }),        // gold-finished magnesium castings
+    magdark: std({ color: 0x4a3618, roughness: 0.45, metalness: 0.5, side: THREE.DoubleSide }),    // weathered bronze star spokes
     exhaust: std({ color: 0xbdbdb6, roughness: 0.62, metalness: 0.35, envMapIntensity: 0.6 }), // grey ceramic-coated pipes
     steel: std({ color: 0x55575a, roughness: 0.45, metalness: 0.85 }),
     spring: std({ color: 0xc8102e, roughness: 0.4, metalness: 0.3 }),
@@ -71,13 +72,14 @@ function tyreTex(W, R) {
   const ribs = W > 0.25 ? 6 : 4;
   for (let r = 1; r < ribs; r++) { const y = v(4) + (v(7) - v(4)) * r / ribs; x.beginPath(); for (let u = 0; u <= 2048; u += 16) x.lineTo(u, y + ((u / 16) % 2 ? 3 : -3)); x.stroke(); }
   x.lineWidth = 2; for (let u = 0; u < 2048; u += 11) { x.beginPath(); x.moveTo(u, v(4)); x.lineTo(u + 4, v(7)); x.stroke(); }
-  // sidewall lettering, twice round each side
-  x.fillStyle = '#e9e6dc'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  // sidewall: a thin gold ring near the bead and gold lettering, twice round each side
+  x.fillStyle = '#c9a24a'; x.fillRect(0, v(1.2) - 1.5, 2048, 3); x.fillRect(0, v(9.8) - 1.5, 2048, 3);
+  x.textAlign = 'center'; x.textBaseline = 'middle';
   const band = (j0, j1, flip) => {
-    const yc = (v(j0) + v(j1)) / 2, hgt = (v(j1) - v(j0)) * 0.9;
+    const yc = (v(j0) + v(j1)) / 2, hgt = (v(j1) - v(j0)) * 0.95;
     for (const u of [512, 1536]) { x.save(); x.translate(u, yc); if (flip) x.scale(-1, -1); x.scale(1, 1); x.font = `bold ${hgt}px "Gill Sans",Futura,Arial,sans-serif`; x.fillText('GRIPMAXX', 0, 0); x.restore(); }
   };
-  band(1, 3, false); band(8, 10, true);
+  band(1.5, 2.9, false); band(8.1, 9.5, true);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
@@ -142,8 +144,8 @@ function parts(def) {
     const e = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, dir), up, dir));
     const g = new DecalGeometry(bm, pos, e, V(size, size, depth)); return g.attributes.position.count ? g : null;
   };
-  out.decals = [decal(V(0.345, 0.40, 0.0), V(1, 0, 0), V(0, 1, 0), 0.46, 0.2), decal(V(-0.345, 0.40, 0.0), V(-1, 0, 0), V(0, 1, 0), 0.46, 0.2),
-    decal(V(0, 0.42, 1.38), V(0, 1, 0.3), V(1, 0, 0), 0.36, 0.12)].filter(Boolean);
+  out.decals = [decal(V(0.342, 0.37, 0.05), V(1, 0, 0), V(0, 1, 0), 0.40, 0.2), decal(V(-0.342, 0.37, 0.05), V(-1, 0, 0), V(0, 1, 0), 0.40, 0.2),
+    decal(V(0, 0.43, 1.62), V(0, 1, 0.25), V(0, 0, -1), 0.30, 0.12)].filter(Boolean);
   CACHE.set(def.id, out);
   return out;
 }
