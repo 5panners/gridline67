@@ -40,6 +40,7 @@ let era = ERAS[0], event = era.events[0];
 const prefs = Object.assign({ car: 'lotus49', mode: 'practice', ai: '7', laps: '5', quality: 'high', units: 'mph', fuel: 60, aClutch: true, aBlip: true, aSteer: true, steerCalm: '1', aDamage: true, aTC: true, aGears: true, aRes: true, wheelRange: '1' }, loadPrefs());
 // guess a sensible default for low-power or small screens the first time
 if (loadPrefs().aSteer === false && loadPrefs().steerCalm == null) prefs.steerCalm = '0';   // the old on/off assist was switched off
+if (!prefs.unitsV2) { prefs.units = 'mph'; prefs.unitsV2 = true; }   // a km/h saved by a stray U press: back to mph once
 if (!prefs.calmV2) { if (prefs.steerCalm === '0.9') prefs.steerCalm = '1'; prefs.calmV2 = true; }   // the default moved from Strong to Very strong
 if (!loadPrefs().quality && (navigator.hardwareConcurrency || 8) <= 4) prefs.quality = 'med';
 
@@ -94,7 +95,7 @@ function buildMenu() {
   $('resMenu').addEventListener('click', () => { $('results').classList.add('hidden'); quitToMenu(); });
 }
 function readMenu() {
-  for (const k of ['car', 'mode', 'ai', 'laps', 'quality', 'units', 'wheelRange', 'steerCalm']) prefs[k] = $(k).value;
+  for (const k of ['car', 'mode', 'ai', 'laps', 'quality', 'units', 'wheelRange', 'steerCalm']) prefs[k] = $(k).value; unitsNow = null;
   prefs.fuel = Math.max(10, Math.min(182, parseFloat($('fuel').value) || 60));
   for (const k of ['aClutch', 'aBlip', 'aDamage', 'aTC', 'aGears', 'aRes']) prefs[k] = $(k).checked;
   savePrefs(prefs);
@@ -102,7 +103,7 @@ function readMenu() {
 
 // ------------------------------------------------------------------ renderer & scene
 let renderer, scene, camera, rig, track, world, built = null, builtQuality = null;
-let debrisMs = 0;
+let debrisMs = 0, unitsNow = null;   // unitsNow: units switched with U (not saved)
 let skids = null, smoke = null, debris = null, player = null, playerVis = null, cockpit = null, visuals = [], mirrorRT = null, mirrorCam = null;
 let paused = false, running = false, hudOn = true, teleOn = false, lastT = 0, simTime = 0;
 let msgUntil = 0, finishShown = false, frameMs = 16, propsFx = null, skyFx = null, structures = null, crowd = null;
@@ -250,7 +251,7 @@ function handleEvents() {
     else if (e === 'tuner') tuner.toggle();
     else if (e === 'setup') setup.toggle();
     else if (e === 'mute') { audio.setMuted(!audio.muted); message(audio.muted ? 'Sound off' : 'Sound on', 1.2); }
-    else if (e === 'units') { prefs.units = prefs.units === 'mph' ? 'kmh' : 'mph'; savePrefs(prefs); }
+    else if (e === 'units') { unitsNow = (unitsNow || prefs.units) === 'mph' ? 'kmh' : 'mph'; }   // U: until the page is closed (the menu choice is the saved one)
     else if (e === 'watch') {
       // V: hand the camera to the next car in race order (back to yours after the last)
       const st = world.standings(), cur = watch || player, nxt = st[(st.indexOf(cur) + 1) % st.length];
@@ -278,7 +279,7 @@ function setText(id, v) { v = String(v); if (hudCache[id] !== v) { hudCache[id] 
 function updateHUD(dt) {
   hudAcc += dt;
   const c = player, T = c.timing;
-  const kmh = prefs.units === 'kmh';
+  const kmh = (unitsNow || prefs.units) === 'kmh';
   const f = watch || c;   // speed, gear and revs follow the car being watched
   setText('spd', Math.round(f.speed * (kmh ? 3.6 : 2.23694)));
   setText('unitL', kmh ? 'KM/H' : 'MPH');
