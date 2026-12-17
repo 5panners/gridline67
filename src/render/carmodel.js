@@ -184,7 +184,58 @@ export function buildCar(car, livery, { lod = 0 } = {}) {
   if (!P) throw new Error('car model not loaded');
   const vis = car.def.model === 'ferrari312' ? buildFerrariCar(car, livery, lod) : buildLotusCar(car, livery, lod);
   if (lod > 0) addFarModel(vis, car.def.model || 'lotus49', P.env);   // rivals: one merged mesh when far away
+  addBrakeLight(vis, car);   // after the merge, so it stays its own (glowing) part at any distance
   return vis;
+}
+
+// ------------------------------------------------------------------ brake light (not period: a small modern-style
+// rain light on the back of the gearbox, with a little bloom). Mounted where a ray from behind first meets the car
+// on its centre line, just above the rear axle; worked out once per model.
+const lampMount = new Map();
+let _glowTex = null;
+function glowTex() {
+  if (_glowTex) return _glowTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.12, 'rgba(255,200,190,0.9)'); g.addColorStop(0.35, 'rgba(255,60,40,0.35)'); g.addColorStop(1, 'rgba(255,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  _glowTex = new THREE.CanvasTexture(c); _glowTex.colorSpace = THREE.SRGBColorSpace; return _glowTex;
+}
+function addBrakeLight(vis, car) {
+  const key = car.def.model || 'lotus49';
+  let m = lampMount.get(key);
+  if (!m) {
+    vis.root.updateMatrixWorld(true);
+    const rw = car.wheels.find(w => !w.front), meshes = [];
+    vis.root.traverse(o => { if (o.isMesh && o !== vis.shadow && o.visible !== false) meshes.push(o); });
+    const rc = new THREE.Raycaster(), best = { x: Infinity, y: 0 };
+    for (let dy = 0.0; dy <= 0.2001; dy += 0.025) {
+      const y = rw.hp.y + dy;
+      rc.set(new THREE.Vector3(rw.hp.x - 3, y, 0), new THREE.Vector3(1, 0, 0)); rc.far = 3.5;
+      const hit = rc.intersectObjects(meshes, false)[0];
+      if (hit && hit.point.x < best.x) { best.x = hit.point.x; best.y = y; }
+    }
+    m = isFinite(best.x) ? { x: best.x - 0.006, y: best.y } : { x: rw.hp.x - 0.5, y: rw.hp.y + 0.08 };
+    lampMount.set(key, m);
+  }
+  const g = new THREE.Group(); g.position.set(m.x, m.y, 0);
+  const lens = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.035, 0.07), new THREE.MeshBasicMaterial({ color: 0x3a0605 }));
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xff3020, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+  glow.position.x = -0.03; glow.scale.setScalar(0.45); glow.renderOrder = 4; glow.visible = false;
+  g.add(lens, glow); vis.root.add(g);
+  vis.brake = { lens, glow, k: 0 };
+}
+const _back = new THREE.Vector3(), _toCam = new THREE.Vector3();
+function syncBrakeLight(vis, car, dt, camPos) {
+  const B = vis.brake; if (!B) return;
+  const on = car.ctrl.brake > 0.05 ? 1 : 0;
+  B.k += (on - B.k) * Math.min(1, dt * 30);       // a bulb: fast but not instant
+  B.lens.material.color.setRGB(0.05 + 0.95 * B.k, 0.012 + 0.08 * B.k, 0.01 + 0.05 * B.k);
+  // the bloom is only seen from behind (the lamp faces backwards)
+  let face = 1;
+  if (camPos) { _back.set(-1, 0, 0).applyQuaternion(vis.root.quaternion); _toCam.copy(camPos).sub(vis.root.position).normalize(); face = Math.max(0, _back.dot(_toCam) + 0.15) / 1.15; }
+  const a = B.k * face;
+  B.glow.visible = a > 0.01; B.glow.material.opacity = a;
 }
 function buildLotusCar(car, livery, lod) {
   const root = new THREE.Group();
@@ -417,6 +468,7 @@ export function syncCar(vis, car, dt, camPos) {
     wo.spin.rotation.x = (wo.spin.rotation.x + w.omega * dt) % (Math.PI * 2);
   }
   if (vis.shadow) placeShadow(vis, car);
+  syncBrakeLight(vis, car, dt, camPos);
   if (camPos && updateLod(vis, camPos)) return;   // merged version: no steering wheel or arms to move
   if (vis.steer) {
     const maxW = car.def.steering.wheelRange * Math.PI / 180;
