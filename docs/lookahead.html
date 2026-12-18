@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the bot looks ahead</title>
+<meta name="claude:search" content="An interactive explainer of how the Gridline racing game's AI drivers look ahead. A top-down corner shows the pure-pursuit steering target moving with speed and look-ahead sliders, the line the car actually drives, a speed-plan chart with braking zones, and a diagram of the traffic scan zones. Also called pure pursuit, racing AI look-ahead, bot steering explainer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Josefin+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1412);--ink:light-dark(#14181a,#eef1ee);--soft:light-dark(#5b6467,#a7b0ad);--green:#0d4f2b;--grass:light-dark(#2f7a3e,#2a6a37);--tar:light-dark(#4a4f53,#3b4044);--yel:#f2c12e;--cyan:light-dark(#0a8fb3,#3dd6ff);--red:#e0442b;--rule:light-dark(#e3e6e4,#25302b);--panel:light-dark(#f2f5f3,#16201b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Josefin Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Oswald,"Arial Narrow",sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,52px);font-weight:700}
+h2{font-size:clamp(26px,3.4vw,36px);font-weight:700;margin-bottom:10px}
+h3{font-size:20px;font-weight:500;margin:18px 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--green);color:#f4f1e6}
+.hero p{color:#dfe8de}
+.hero .lede{font-size:19px;max-width:62ch;margin-top:12px}
+.grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px;align-items:start;margin-top:22px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+figure{margin:0}
+figcaption{font-size:14px;color:var(--soft);margin-top:8px}
+.hero figcaption{color:#c9d6c8}
+svg{display:block;width:100%;height:auto}
+.stage{background:#1d3b26;border-radius:6px;overflow:hidden}
+.ctl{background:rgba(0,0,0,.22);border-radius:6px;padding:16px}
+.ctl label{display:block;margin-bottom:12px;font-size:15px}
+.ctl label b{float:right;font-family:Oswald,sans-serif;font-weight:500;color:var(--yel)}
+input[type=range]{width:100%;height:28px;accent-color:var(--yel);margin:2px 0 0}
+input[type=range]:focus-visible,button:focus-visible{outline:2px solid var(--yel);outline-offset:2px}
+.read{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px}
+.read div{background:rgba(0,0,0,.25);border-radius:4px;padding:8px 10px}
+.read small{display:block;font-size:13px;color:#c9d6c8}
+.read strong{font:500 22px Oswald,sans-serif;color:#fff}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.presets button{font:600 14px "Josefin Sans",sans-serif;min-height:44px;padding:8px 12px;border-radius:4px;border:1px solid var(--yel);background:transparent;color:#f4f1e6;cursor:pointer}
+.presets button:hover{background:rgba(242,193,46,.15)}
+.verdict{margin-top:12px;font-size:15px;color:#f4f1e6;background:rgba(242,193,46,.14);border-left:3px solid var(--yel);padding:8px 10px;border-radius:3px}
+.fx{font-family:Oswald,sans-serif;font-weight:500;font-size:19px;background:var(--panel);padding:10px 14px;border-radius:4px;display:inline-block;margin:4px 0 12px}
+.rows{display:grid;gap:6px;margin:10px 0 18px}
+.row{display:grid;grid-template-columns:5.5em minmax(0,1fr) 9em;gap:10px;align-items:center;font-size:15px}
+.row .bar{height:20px;background:var(--panel);border-radius:3px;position:relative;overflow:hidden}
+.row .bar i{position:absolute;inset:0 auto 0 0;background:var(--cyan)}
+.row span:last-child{font-variant-numeric:tabular-nums;text-align:right}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.chartbox{background:var(--panel);border-radius:6px;padding:12px}
+.chartbox label{display:block;font-size:15px;margin:10px 0 0}
+.chartbox label b{float:right;font-family:Oswald,sans-serif;font-weight:500;color:var(--cyan)}
+.chartbox input{accent-color:var(--cyan)}
+.out{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.out div{flex:1 1 120px;background:var(--bg);border-radius:4px;padding:8px 10px}
+.out small{display:block;font-size:13px;color:var(--soft)}
+.out strong{font:500 21px Oswald,sans-serif}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-family:Oswald,sans-serif;font-weight:500;font-size:16px}
+td:first-child{font-weight:600;white-space:nowrap}
+.alt{background:var(--panel)}
+.nav{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:18px;font-size:15px}
+.nav a{color:var(--yel);text-decoration:none;border-bottom:1px solid rgba(242,193,46,.5)}
+.note{font-size:14px;color:var(--soft)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:400;color:var(--soft)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section class="band hero">
+<div class="wrap">
+<h1>The bot steers at a point about half a second up the road</h1>
+<p class="lede">Every bot in Gridline looks ahead three separate ways: where to <em>steer</em>, what <em>speed</em> to be doing, and which <em>cars</em> to react to. The steering one is the heart of it. The bot picks a target point on its planned line, a distance ahead that grows with speed, and steers along the circular arc that would carry the car exactly through it. Change the speed and look-ahead below and watch what that does to the line it drives.</p>
+<div class="nav"><a href="#steer">Steering look-ahead</a><a href="#speed">Speed look-ahead</a><a href="#plan">The speed plan</a><a href="#traffic">Traffic scan</a><a href="#tune">Tuning cheat sheet</a></div>
+
+<div class="grid" id="steer">
+<figure>
+<div class="stage"><svg id="sim" viewBox="0 0 230 250" role="img" aria-label="Top-down view of a right-hand corner. The car steers toward a target point on the racing line, one look-ahead distance ahead; its traced path shows cutting or wobbling depending on the settings."></svg></div>
+<figcaption>Top-down, to scale: a 50 m radius right-hander with 12 m of track. The dashed white line is the racing line. Cyan is the path the bot actually drives; the yellow circle is the look-ahead distance and the dot is the point it is steering at. It starts 2.5 m off the line, so you can see how it gets back on. Grip limits are ignored here; that's the speed plan's job (below).</figcaption>
+</figure>
+<div class="ctl">
+<div class="presets"><button id="pDef">Game defaults</button><button id="pShort">Too short</button><button id="pLong">Too long</button></div>
+<label for="v">Speed <b id="vO"></b><input id="v" type="range" min="10" max="60" step="1" value="32"></label>
+<label for="base">Look-ahead at rest (lookBase) <b id="baseO"></b><input id="base" type="range" min="1" max="16" step="0.5" value="7"></label>
+<label for="gain">Extra per m/s (lookGain) <b id="gainO"></b><input id="gain" type="range" min="0" max="0.8" step="0.01" value="0.42"></label>
+<div class="read">
+<div><small>Look-ahead now</small><strong id="rLd"></strong></div>
+<div><small>That is, in time</small><strong id="rT"></strong></div>
+<div><small>Cut inside at the apex</small><strong id="rCut"></strong></div>
+<div><small>Times it crosses the line</small><strong id="rWob"></strong></div>
+</div>
+<div class="verdict" id="verdict"></div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap two">
+<div>
+<h2>How the target point becomes a steering angle</h2>
+<p>This is the classic <em>pure pursuit</em> method. Each tick (250 times a second) the bot:</p>
+<h3>1. Picks the look-ahead distance</h3>
+<div class="fx">L<sub>d</sub> = lookBase + lookGain × speed = 7 m + 0.42 s × v</div>
+<p>So the target sits roughly 0.4–0.8 s ahead of the car whatever its speed: far enough to be smooth, near enough to follow the corner.</p>
+<h3>2. Finds the target point</h3>
+<p>It goes L<sub>d</sub> metres further along the track from where it is, then across to its planned offset: the racing line, plus its own line bias, plus any overtaking move, kept inside the lane any car alongside leaves it.</p>
+<h3>3. Fits an arc through it</h3>
+<div class="fx">curvature κ = 2 sin α ÷ d</div>
+<p>α is the angle between where the car points and where the target is; d is the straight distance to it. That is the one circle that leaves the car's nose tangent and passes through the target.</p>
+<h3>4. Turns curvature into wheel angle</h3>
+<div class="fx">δ = atan(κ × wheelbase) + yawDamp × (v κ − yaw rate)</div>
+<p>The first term is the geometry. The second, yaw damping (0.035), counter-steers if the car is rotating faster or slower than that arc needs, which is what catches a slide. The result is divided by full lock (17°) to give the steering input.</p>
+</div>
+<div>
+<h2>Worked example</h2>
+<p>A Lotus 49 (2.413 m wheelbase) at 40 m/s, 89 mph, with the target 1.5 m to the right of where the nose points:</p>
+<div class="rows" id="worked"></div>
+<p>That is a very small input. At racing speed almost all steering is tiny corrections like this; the big angles only happen in slow hairpins, where L<sub>d</sub> is short.</p>
+<h3>Look-ahead with the game's defaults</h3>
+<div class="rows" id="ldrows"></div>
+<p class="note">Bars are L<sub>d</sub> in metres; the right column gives the same distance in seconds at that speed.</p>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="speed">
+<div class="wrap two">
+<div>
+<h2>Speed look-ahead: reading the plan early</h2>
+<p>For throttle and brake the bot doesn't use the target speed where it <em>is</em>; it reads it a short time ahead, because brakes and throttle take a moment to act:</p>
+<div class="fx">look point = s + v × speedLook (0.12 s)</div>
+<p>Then it compares its speed with the plan at that point:</p>
+<div class="fx">error = target(look point) − v</div>
+<p>If the error is above −0.3 m/s it drives: throttle = 0.4 + 0.5 × error, capped by the traction and friction-circle limiters and fed in at 2.2 per second at most. Below that it brakes: brake = 0.16 × (−error − 0.3), up to 92%, eased off if the fronts start locking.</p>
+<p>Drag the car along the chart. With speedLook at 0 it only sees the braking zone once it is in it, so it brakes late and runs deep. Turned up too far, it brakes for the corner before it needs to.</p>
+</div>
+<div class="chartbox" id="plan">
+<svg id="chart" viewBox="0 0 600 300" role="img" aria-label="Speed plan along the lap: full speed on the straight, a braking ramp down to the corner speed, then acceleration out. A marker shows the car and its speed look-ahead point."></svg>
+<label for="pos">Car position <b id="posO"></b><input id="pos" type="range" min="0" max="440" step="1" value="150"></label>
+<label for="sl">speedLook <b id="slO"></b><input id="sl" type="range" min="0" max="0.5" step="0.01" value="0.12"></label>
+<div class="out">
+<div><small>Speed (on plan)</small><strong id="oV"></strong></div>
+<div><small>Target at look point</small><strong id="oT"></strong></div>
+<div><small>Pedal</small><strong id="oP"></strong></div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap two">
+<div>
+<h2>The speed plan is the biggest look-ahead of all</h2>
+<p>Before a bot turns a wheel, it works out a target speed for every metre of the lap, so it knows about a corner hundreds of metres before it reaches it:</p>
+<h3>1. Corner limit</h3>
+<p>At each point, the fastest speed the tyres can hold on the racing line's curvature k: v = √(μ g ÷ k), with μ = tyre grip × cornering grip used (0.86) × commitment (0.95–0.99 per driver).</p>
+<h3>2. Backward pass: braking</h3>
+<p>Walking backwards from every corner, it caps each point at the speed from which it could still brake down in time, using the grip left over after cornering (× braking grip, 0.92) plus air drag. This is what makes the red braking ramps.</p>
+<h3>3. Forward pass: acceleration</h3>
+<p>Walking forwards out of every corner, it caps speed at what the engine (about 296 kW at the wheels) and the traction left over (× 0.62) can build. Both passes run twice round the lap so the plan joins up across the start line.</p>
+<h3>4. Learning on top</h3>
+<p>The lap is cut into 20 m sections, each with a confidence trim (0.8–1.03) that multiplies the plan. Running wide or sliding drops the trim on the nine sections before; tidy laps creep it back up.</p>
+<p class="note">In the bot diagnostics view (J) the coloured path on the track is this plan: green where it is speeding up, blue holding, amber to red braking.</p>
+</div>
+<div id="traffic">
+<h2>Traffic scan: who's near, and what's next</h2>
+<figure>
+<svg viewBox="0 0 520 330" role="img" aria-label="Plan view of the zones around a bot: alongside zone 6 m either side, follow or pass zone from 6 to 45 m ahead within 2.6 m sideways, and a corner check 30 to 120 m ahead.">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect x="0" y="95" width="520" height="140" fill="var(--tar)"/>
+<line x1="0" y1="165" x2="520" y2="165" stroke="#fff" stroke-dasharray="8 8" opacity=".5"/>
+<rect x="60" y="133" width="48" height="64" fill="#ffc23d" opacity=".28"/>
+<rect x="108" y="146" width="156" height="38" fill="#e0442b" opacity=".33"/>
+<rect x="210" y="146" width="300" height="38" fill="none" stroke="#3dd6ff" stroke-width="2" stroke-dasharray="6 5"/>
+<g transform="translate(84 165)"><rect x="-12" y="-6" width="24" height="12" rx="4" fill="#3dd6ff"/><rect x="-7" y="-3" width="7" height="6" rx="2" fill="#0f1412"/></g>
+<g transform="translate(180 165)"><rect x="-12" y="-6" width="24" height="12" rx="4" fill="#eef1ee"/></g>
+<g transform="translate(84 124)"><rect x="-12" y="-6" width="24" height="12" rx="4" fill="#eef1ee"/></g>
+<g fill="currentColor" font-size="14" font-family="Josefin Sans,sans-serif">
+<text x="84" y="40" text-anchor="middle">alongside</text><text x="84" y="57" text-anchor="middle">±6 m, within 3.2 m</text>
+<line x1="84" y1="64" x2="84" y2="112" stroke="currentColor" marker-end="url(#ar)"/>
+<text x="186" y="268" text-anchor="middle">follow or pass</text><text x="186" y="285" text-anchor="middle">6–45 m ahead, within 2.6 m</text>
+<line x1="186" y1="252" x2="186" y2="190" stroke="currentColor" marker-end="url(#ar)"/>
+<text x="400" y="40" text-anchor="middle">corner check</text><text x="400" y="57" text-anchor="middle">which way the next bend goes, 30–120 m</text>
+<line x1="400" y1="64" x2="400" y2="140" stroke="currentColor" marker-end="url(#ar)"/>
+<text x="84" y="318" text-anchor="middle">the bot</text>
+</g>
+</svg>
+<figcaption>Distances along the track, to scale; the widths are exaggerated so the zones are readable. The bot is cyan, other cars white.</figcaption>
+</figure>
+<h3>A car ahead (6–45 m, nearly in line)</h3>
+<p>If the bot is closing by more than 3 m/s, there's at least 3.6 m of room on one side, and its aggression is above 0.2, it moves its target point to that side (3 m off the other car) and goes for the pass. Otherwise it follows: if the gap in time (distance ÷ speed) is under 0.9 s, its speed is capped at the other car's speed minus 6 m/s for every second short.</p>
+<h3>A car alongside (within 6 m)</h3>
+<p>It holds its own side, and won't steer into the other car's lane: the target point is kept 2.7 m clear of it (the yellow edges in the diagnostics view). If they're heading into a bend and the bot is on the outside, it gives way by easing to 90% of its speed.</p>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="tune">
+<div class="wrap">
+<h2>Tuning cheat sheet</h2>
+<p>All of these are live sliders in the bot diagnostics panel (J). What each does to the look-ahead:</p>
+<table class="stack">
+<thead><tr><th>Setting</th><th>Default</th><th>Turn it up</th><th>Turn it down</th></tr></thead>
+<tbody id="cheat"></tbody>
+</table>
+</div>
+</section>
+
+<script>
+{
+const $ = (i) => document.getElementById(i);
+const WB = 2.413, MAXA = 17 * Math.PI / 180, MPH = 2.23694;
+const mph = (v) => Math.round(v * MPH) + ' mph';
+
+// ---------------- figure 1: pure pursuit on a right-hander
+// path: east along y=40 from x=15 to x=85, right-hand quarter circle R=50 (centre 85,90), then south along x=135
+const R = 50, A = { x: 15, y: 40 }, L1 = 70, L2 = Math.PI * R / 2, L3 = 140, LT = L1 + L2 + L3;
+function pathPt(s) {
+  s = Math.max(0, Math.min(LT, s));
+  if (s <= L1) return { x: A.x + s, y: A.y, h: 0 };
+  if (s <= L1 + L2) { const a = (s - L1) / R; return { x: 85 + R * Math.sin(a), y: 90 - R * Math.cos(a), h: a }; }
+  const u = s - L1 - L2; return { x: 135, y: 90 + u, h: Math.PI / 2 };
+}
+function nearestS(x, y, s0) {
+  let best = s0, bd = 1e9;
+  for (let s = Math.max(0, s0 - 5); s <= Math.min(LT, s0 + 15); s += 0.25) { const p = pathPt(s), d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < bd) { bd = d; best = s; } }
+  return best;
+}
+function lateral(x, y, s) { const p = pathPt(s); return (x - p.x) * -Math.sin(p.h) + (y - p.y) * Math.cos(p.h); }   // + = right of the line
+function simulate(v, base, gain) {
+  const Ld = base + gain * v, dt = 0.01, tau = 0.12;
+  let p = pathPt(0), x = p.x, y = p.y - 2.5, th = 0, d = 0, s = 0;
+  const tr = [], snaps = []; let cut = 0, wob = 0, t = 0, side = 0, cross = 0;
+  while (s < LT - Ld - 2 && t < 30) {
+    s = nearestS(x, y, s);
+    const tg = pathPt(s + Ld), dx = tg.x - x, dy = tg.y - y, dist = Math.hypot(dx, dy);
+    let al = Math.atan2(dy, dx) - th; while (al > Math.PI) al -= 2 * Math.PI; while (al < -Math.PI) al += 2 * Math.PI;
+    const k = 2 * Math.sin(al) / Math.max(dist, 1);
+    const dc = Math.max(-MAXA, Math.min(MAXA, Math.atan(k * WB)));
+    d += (dc - d) * Math.min(1, dt / tau);                       // hands take a moment to follow
+    th += v * Math.tan(d) / WB * dt; x += v * Math.cos(th) * dt; y += v * Math.sin(th) * dt; t += dt;
+    const lat = lateral(x, y, s);
+    if (s > L1 && s < L1 + L2) cut = Math.min(cut, lat);         // inside of a right-hander is + (right)… measured below
+    if (s > L1 + L2 + 10) wob = Math.max(wob, Math.abs(lat));
+    if (Math.abs(lat) > 0.12) { const sg = Math.sign(lat); if (side && sg !== side) cross++; side = sg; }   // crossings of the line: weaving
+    tr.push([x, y, s, lat, d]);
+    if (tr.length % 3 === 0) snaps.push({ x, y, th, s, tg, d, k });
+  }
+  // inside of this right-hander is to the right of the line: positive lateral = cutting in
+  let cutIn = 0; for (const q of tr) if (q[2] > L1 && q[2] < L1 + L2) cutIn = Math.max(cutIn, q[3]);
+  return { Ld, tr, snaps, cutIn, wob, cross };
+}
+const svg = $('sim'), NS = 'http://www.w3.org/2000/svg';
+let sim = null, fi = 0;
+function trackPath(off) {
+  const pts = []; for (let s = 0; s <= LT; s += 2) { const p = pathPt(s); pts.push((p.x - Math.sin(p.h) * off).toFixed(2) + ',' + (p.y + Math.cos(p.h) * off).toFixed(2)); }
+  return pts.join(' ');
+}
+function drawStatic() {
+  const band = [], W = 6;
+  for (let s = 0; s <= LT; s += 2) { const p = pathPt(s); band.push([p.x + Math.sin(p.h) * W, p.y - Math.cos(p.h) * W]); }
+  for (let s = LT; s >= 0; s -= 2) { const p = pathPt(s); band.push([p.x - Math.sin(p.h) * W, p.y + Math.cos(p.h) * W]); }
+  svg.innerHTML = `<rect width="230" height="250" fill="#2a5a33"/>
+  <polygon points="${band.map(q => q.map(n => n.toFixed(1)).join(',')).join(' ')}" fill="#4a4f53"/>
+  <polyline points="${trackPath(6)}" fill="none" stroke="#e9e4d4" stroke-width=".6"/><polyline points="${trackPath(-6)}" fill="none" stroke="#e9e4d4" stroke-width=".6"/>
+  <polyline points="${trackPath(0)}" fill="none" stroke="#fff" stroke-width=".5" stroke-dasharray="2 2" opacity=".8"/>
+  <polyline id="trace" fill="none" stroke="#3dd6ff" stroke-width="1" stroke-linejoin="round"/>
+  <circle id="ldc" fill="none" stroke="#f2c12e" stroke-width=".5" stroke-dasharray="1.5 1.5"/>
+  <path id="arc" fill="none" stroke="#f2c12e" stroke-width=".8"/>
+  <line id="aim" stroke="#fff" stroke-width=".35" opacity=".8"/>
+  <circle id="tgt" r="1.6" fill="#f2c12e" stroke="#14181a" stroke-width=".4"/>
+  <g id="car"><rect x="-2.3" y="-0.95" width="4.6" height="1.9" rx=".8" fill="#e9e4d4"/><rect x="-0.4" y="-0.5" width="1.2" height="1" rx=".3" fill="#0d4f2b"/></g>
+  <g font-family="Josefin Sans,sans-serif" font-size="6" fill="#e9e4d4"><text x="14" y="30">start, 2.5 m off line</text><text x="150" y="58">apex</text><text id="ldlab" font-size="5.5" fill="#f2c12e"></text></g>
+  <line x1="148" y1="59" x2="${(85 + R * Math.sin(Math.PI / 4) + 3).toFixed(1)}" y2="${(90 - R * Math.cos(Math.PI / 4) + 1).toFixed(1)}" stroke="#e9e4d4" stroke-width=".3"/>`;
+}
+function run() {
+  const v = +$('v').value, base = +$('base').value, gain = +$('gain').value;
+  $('vO').textContent = `${v} m/s · ${mph(v)}`; $('baseO').textContent = base.toFixed(1) + ' m'; $('gainO').textContent = gain.toFixed(2) + ' s';
+  sim = simulate(v, base, gain); fi = Math.min(fi, sim.snaps.length - 1);
+  $('trace').setAttribute('points', sim.tr.map(q => q[0].toFixed(2) + ',' + q[1].toFixed(2)).join(' '));
+  $('rLd').textContent = sim.Ld.toFixed(1) + ' m'; $('rT').textContent = (sim.Ld / v).toFixed(2) + ' s';
+  $('rCut').textContent = sim.cutIn.toFixed(1) + ' m'; $('rWob').textContent = String(sim.cross);
+  const tSec = sim.Ld / v;
+  $('verdict').textContent = sim.cross >= 5 ? 'Too short: the target is so close that the steering lag makes it overshoot, so the car weaves after the corner.'
+    : sim.cutIn > 2 ? 'Too long: the target is round the corner already, so the arc it fits slices across the inside. Fine as a racing line only if you meant it.'
+    : tSec < 0.45 ? 'Sharp: it tracks the line closely, close to the edge of wobbling.'
+    : 'About right: it rejoins the line smoothly and stays close to it through the corner.';
+  frame();
+}
+function frame() {
+  if (!sim || !sim.snaps.length) return;
+  const f = sim.snaps[fi], c = $('car');
+  c.setAttribute('transform', `translate(${f.x.toFixed(2)} ${f.y.toFixed(2)}) rotate(${(f.th * 180 / Math.PI).toFixed(1)})`);
+  $('ldc').setAttribute('cx', f.x); $('ldc').setAttribute('cy', f.y); $('ldc').setAttribute('r', sim.Ld);
+  $('tgt').setAttribute('cx', f.tg.x); $('tgt').setAttribute('cy', f.tg.y);
+  const a = $('aim'); a.setAttribute('x1', f.x); a.setAttribute('y1', f.y); a.setAttribute('x2', f.tg.x); a.setAttribute('y2', f.tg.y);
+  // the pursuit arc from the car to the target (radius 1/k, tangent to the heading)
+  if (Math.abs(f.k) > 1e-4) {
+    const r = 1 / f.k, cx = f.x - Math.sin(f.th) * r, cy = f.y + Math.cos(f.th) * r, sw = f.k > 0 ? 1 : 0;
+    $('arc').setAttribute('d', `M${f.x.toFixed(2)} ${f.y.toFixed(2)} A${Math.abs(r).toFixed(2)} ${Math.abs(r).toFixed(2)} 0 0 ${sw} ${f.tg.x.toFixed(2)} ${f.tg.y.toFixed(2)}`);
+    void cx; void cy;
+  } else $('arc').setAttribute('d', `M${f.x} ${f.y} L${f.tg.x} ${f.tg.y}`);
+  const lab = $('ldlab'); lab.setAttribute('x', (f.x + 4).toFixed(1)); lab.setAttribute('y', (f.y - sim.Ld - 2).toFixed(1)); lab.textContent = 'Ld ' + sim.Ld.toFixed(1) + ' m';
+}
+drawStatic();
+for (const id of ['v', 'base', 'gain']) $(id).addEventListener('input', run);
+const preset = (v, b, g) => { $('v').value = v; $('base').value = b; $('gain').value = g; fi = 0; run(); };
+$('pDef').addEventListener('click', () => preset(32, 7, 0.42));
+$('pShort').addEventListener('click', () => preset(32, 1.5, 0.03));
+$('pLong').addEventListener('click', () => preset(32, 14, 0.8));
+run();
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+let last = 0;
+function tick(now) {
+  requestAnimationFrame(tick);
+  if (still.matches) { const target = Math.floor(sim.snaps.length * 0.45); if (fi !== target) { fi = target; frame(); } return; }
+  if (now - last < 30) return; last = now;
+  fi = (fi + 1) % sim.snaps.length; frame();
+}
+requestAnimationFrame(tick);
+
+// ---------------- worked example + defaults table
+{
+  const v = 40, Ld = 7 + 0.42 * v, side = 1.5, al = Math.asin(side / Ld), k = 2 * Math.sin(al) / Ld, dl = Math.atan(k * WB);
+  const rows = [
+    ['Look-ahead', `7 + 0.42 × 40 = ${Ld.toFixed(1)} m`],
+    ['Angle to target', `asin(1.5 ÷ ${Ld.toFixed(1)}) = ${(al * 180 / Math.PI).toFixed(1)}°`],
+    ['Curvature', `2 × sin α ÷ ${Ld.toFixed(1)} = ${k.toFixed(4)} /m (radius ${Math.round(1 / k)} m)`],
+    ['Wheel angle', `atan(${k.toFixed(4)} × 2.413) = ${(dl * 180 / Math.PI).toFixed(2)}°`],
+    ['Steering input', `${(dl * 180 / Math.PI).toFixed(2)}° ÷ 17° = ${(dl / MAXA * 100).toFixed(1)}% of full lock`],
+  ];
+  $('worked').innerHTML = rows.map(([a, b]) => `<div class="row" style="grid-template-columns:8.5em minmax(0,1fr)"><span>${a}</span><span style="text-align:left">${b}</span></div>`).join('');
+  const sp = [10, 20, 30, 40, 50, 60, 75];
+  $('ldrows').innerHTML = sp.map(v => { const L = 7 + 0.42 * v; return `<div class="row"><span>${mph(v)}</span><span class="bar"><i style="width:${(L / 40 * 100).toFixed(1)}%"></i></span><span>${L.toFixed(1)} m · ${(L / v).toFixed(2)} s</span></div>`; }).join('');
+}
+
+// ---------------- figure 2: speed plan and speed look-ahead
+{
+  const N = 441, mu = 1.24 * 0.86 * 0.97, g = 9.81, M = 690, Pw = 296000 * 0.92, CdA = 0.85, rho = 1.18;
+  const kOf = (s) => (s >= 230 && s <= 310) ? 1 / 50 : (s > 215 && s < 230) ? (s - 215) / 15 / 50 : (s > 310 && s < 325) ? (325 - s) / 15 / 50 : 0;
+  const v = new Float64Array(N);
+  for (let i = 0; i < N; i++) { const k = kOf(i); v[i] = Math.min(k > 0 ? Math.sqrt(mu * g / k) : 1e9, 75); }
+  v[0] = 55;
+  for (let i = N - 2; i >= 0; i--) { const vn = v[i + 1], lat = vn * vn * kOf(i), av = Math.sqrt(Math.max(0, (mu * g) ** 2 - lat * lat)), a = av * 0.92 + 0.5 * rho * CdA * vn * vn / M; v[i] = Math.min(v[i], Math.sqrt(vn * vn + 2 * a)); }
+  for (let i = 0; i < N - 1; i++) { const vi = Math.max(v[i], 5), lat = vi * vi * kOf(i), av = Math.sqrt(Math.max(0, (mu * g * 0.62) ** 2 - lat * lat)), a = Math.max(0, Math.min(av, Pw / (M * vi)) - 0.5 * rho * CdA * vi * vi / M); v[i + 1] = Math.min(v[i + 1], Math.sqrt(vi * vi + 2 * a)); }
+  const at = (s) => { s = Math.max(0, Math.min(N - 1, s)); const i = Math.floor(s), u = s - i; return v[i] + ((v[Math.min(N - 1, i + 1)] ?? v[i]) - v[i]) * u; };
+  const X = (s) => 50 + s / (N - 1) * 535, Y = (sp) => 260 - sp / 80 * 230;
+  const ch = $('chart');
+  let d = ''; for (let i = 0; i < N; i += 2) d += (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v[i]).toFixed(1);
+  // colour the curve by slope: segments
+  let seg = ''; for (let i = 0; i < N - 2; i += 2) { const dv = v[i + 2] - v[i]; const col = dv < -0.3 ? '#e0442b' : dv > 0.3 ? '#2f9e4f' : 'var(--cyan)'; seg += `<line x1="${X(i).toFixed(1)}" y1="${Y(v[i]).toFixed(1)}" x2="${X(i + 2).toFixed(1)}" y2="${Y(v[i + 2]).toFixed(1)}" stroke="${col}" stroke-width="4" stroke-linecap="round"/>`; }
+  const ticks = [0, 20, 40, 60, 80].map(t => `<line x1="50" x2="585" y1="${Y(t)}" y2="${Y(t)}" stroke="currentColor" opacity=".12"/><text x="44" y="${Y(t) + 4}" text-anchor="end">${Math.round(t * MPH)}</text>`).join('');
+  ch.innerHTML = `<g font-family="Josefin Sans,sans-serif" font-size="13" fill="currentColor">${ticks}
+    <text x="50" y="290">0 m</text><text x="585" y="290" text-anchor="end">440 m</text><text x="318" y="290" text-anchor="middle">distance along the track</text>
+    <text x="14" y="140" transform="rotate(-90 14 140)" text-anchor="middle">target speed, mph</text>
+    <rect x="${X(230)}" y="30" width="${X(310) - X(230)}" height="230" fill="currentColor" opacity=".06"/><text x="${(X(230) + X(310)) / 2}" y="46" text-anchor="middle">50 m radius corner</text>
+    <text x="${X(110)}" y="${Y(70) - 6}" text-anchor="middle">braking ramp</text></g>
+    ${seg}
+    <line id="mNow" stroke="currentColor" stroke-width="1.5" y1="30" y2="260"/><line id="mLook" stroke="#f2c12e" stroke-width="2" stroke-dasharray="5 4" y1="30" y2="260"/>
+    <circle id="dNow" r="6" fill="currentColor"/><circle id="dLook" r="6" fill="#f2c12e" stroke="#14181a"/>`;
+  function upd() {
+    const s = +$('pos').value, sl = +$('sl').value, vn = at(s), look = s + vn * sl, vt = at(look), err = vt - vn;
+    $('posO').textContent = s + ' m'; $('slO').textContent = sl.toFixed(2) + ' s → ' + (vn * sl).toFixed(1) + ' m ahead';
+    for (const [id, x] of [['mNow', X(s)], ['mLook', X(look)]]) { $(id).setAttribute('x1', x); $(id).setAttribute('x2', x); }
+    $('dNow').setAttribute('cx', X(s)); $('dNow').setAttribute('cy', Y(vn)); $('dLook').setAttribute('cx', X(look)); $('dLook').setAttribute('cy', Y(vt));
+    $('oV').textContent = mph(vn); $('oT').textContent = mph(vt);
+    $('oP').textContent = err > -0.3 ? 'Throttle ' + Math.round(Math.min(1, 0.4 + err * 0.5) * 100) + '%' : 'Brake ' + Math.round(Math.min(0.92, (-err - 0.3) * 0.16) * 100) + '%';
+  }
+  $('pos').addEventListener('input', upd); $('sl').addEventListener('input', upd); upd();
+}
+
+// ---------------- cheat sheet
+{
+  const rows = [
+    ['Steering look-ahead (lookBase)', '7 m', 'Smoother at low speed; cuts slow corners', 'Tighter in hairpins; can weave'],
+    ['Look-ahead per m/s (lookGain)', '0.42 s', 'Calmer at high speed; cuts fast corners', 'Hugs the line; weaves if the lag catches up'],
+    ['Yaw damping', '0.035', 'Catches slides harder; can feel nervous', 'Lazier, may let a slide develop'],
+    ['Speed look-ahead', '0.12 s', 'Brakes and lifts earlier', 'Brakes late, runs deep into corners'],
+    ['Following gap', '0.9 s', 'Sits further back, safer', 'Tailgates; more contact'],
+    ['Pass if closing by', '3 m/s', 'Only passes with a big speed advantage', 'Dives at anything ahead'],
+    ['Passing offset', '3 m', 'Gives more room when passing', 'Squeezes past, more contact'],
+    ['Line bias', '±0.7 m spread', 'Runs to the right of the racing line', 'Runs to the left'],
+  ];
+  $('cheat').innerHTML = rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('');
+}
+}
+</script>
+</body>
+</html>

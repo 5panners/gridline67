@@ -2,7 +2,6 @@
 // self-driving car's visualisation.
 //   - planned path: the line it will follow for the next few seconds, coloured by its speed plan
 //     (green = speeding up, blue = holding speed, amber/red = slowing / braking zone)
-//   - target-speed tags at each braking point and corner minimum
 //   - steering target: the pure-pursuit point it is aiming at, with a line from the car to it
 //   - corridor: the lane edges it refuses to cross because of cars alongside
 //   - the other cars it is reacting to, boxed by how (following, passing, side by side, just watching)
@@ -63,7 +62,6 @@ export class BotDiagOverlay {
       const t = textSprite(); t.scale.set(0.1, 0.028, 1); this.group.add(t);
       this.boxes.push({ b, t });
     }
-    this.tags = []; for (let i = 0; i < 6; i++) { const t = textSprite(); t.scale.set(0.115, 0.032, 1); this.group.add(t); this.tags.push(t); }
     this._p = {}; this._f = {};
   }
   makeLine(n, col, op) {
@@ -77,13 +75,13 @@ export class BotDiagOverlay {
   update(driver, world, units, camPos) {
     const D = driver && driver.diag; if (!D) { this.group.visible = false; return; }
     this.group.visible = true;
-    const car = driver.car, tr = driver.track, v = Math.max(0, car.vfw || 0), cv = units === 'kmh' ? 3.6 : 2.23694, U = units === 'kmh' ? 'km/h' : 'mph';
+    const car = driver.car, tr = driver.track, v = Math.max(0, car.vfw || 0);
     const H = 0.06, p = this._p, f = this._f;
     // --- planned path: from the car out to ~5 s ahead (at least 80 m)
     const span = Math.max(80, Math.min(320, v * 5)), ds = span / (N - 1);
     const pos = this.path.geometry.attributes.position.array, col = this.path.geometry.attributes.color.array, lp = this.line.geometry.attributes.position.array;
     const bias = driver.lineBias, ot = D.retire ? 0 : (D.overtake || 0);
-    let prevV = driver.targetSpeed(car.s), tags = 0, wasBraking = false;
+    let prevV = driver.targetSpeed(car.s);
     const lim = tr.half - 1.1;
     for (let i = 0; i < N; i++) {
       const s = tr.wrapS(car.s + i * ds), u = i / (N - 1);
@@ -104,15 +102,7 @@ export class BotDiagOverlay {
       else { r = 0.2; g = 0.65; b = 1; }
       const a = 0.62 * (1 - u * 0.75);
       for (let k = 0; k < 2; k++) col.set([r, g, b, a], (i * 2 + k) * 4);
-      // tags: where braking starts, and the slowest point of each corner
-      const braking = dv < -0.08;
-      if (tags < this.tags.length && i > 3) {
-        if (braking && !wasBraking) { this.tag(tags++, fr, t, s, tr, `BRAKE · ${Math.round(vt * cv)}`, '#ff5a3c'); }
-        else if (!braking && wasBraking) { this.tag(tags++, fr, t, s, tr, `${Math.round(vt * cv)} ${U}`, '#ffc23d'); }
-      }
-      wasBraking = braking;
     }
-    for (let i = tags; i < this.tags.length; i++) this.tags[i].visible = false;
     this.path.geometry.attributes.position.needsUpdate = true; this.path.geometry.attributes.color.needsUpdate = true;
     this.line.geometry.attributes.position.needsUpdate = true;
     // --- corridor edges
@@ -153,9 +143,5 @@ export class BotDiagOverlay {
       } else t.visible = false;
     }
     for (let i = n; i < this.boxes.length; i++) { this.boxes[i].b.visible = false; this.boxes[i].t.visible = false; }
-  }
-  tag(i, fr, t, s, tr, txt, col) {
-    const x = fr.x + fr.rx * t, z = fr.z + fr.rz * t, s0 = this.tags[i];
-    setSprite(s0, txt, col); s0.position.set(x, tr.heightAtST(s, t, x, z) + 0.3, z); s0.visible = true;
   }
 }
