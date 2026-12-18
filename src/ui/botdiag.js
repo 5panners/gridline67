@@ -45,7 +45,7 @@ export function buildBotDiag({ setWatch, message }) {
     <div class="row"><button id="bdPrev">◀ [</button><select id="bdSel"></select><button id="bdNext">] ▶</button></div>
     <div class="row"><label><input type="checkbox" id="bdFollow" checked>Camera follows bot</label><label><input type="checkbox" id="bdAll">Apply to all bots</label></div>
     <div class="row"><label><input type="checkbox" id="bdLearn" checked>Learning (backs off where it slid)</label></div>
-    <div class="row"><label><input type="checkbox" id="bdStop" checked>Stopping-distance check (brakes for slower cars ahead)</label></div></header>
+    <div class="row"><label><input type="checkbox" id="bdStop">Stopping-distance check (brakes for slower cars ahead)</label></div></header>
     <div class="list" id="bdList"></div>
     <div class="btns"><button id="bdReset">Reset this bot</button><button id="bdUnlearn">Forget learning</button><button id="bdCopy">Copy settings</button><button class="primary" id="bdHide">Hide panel (J)</button></div>`;
   document.body.appendChild(panel);
@@ -77,7 +77,7 @@ export function buildBotDiag({ setWatch, message }) {
   const syncSliders = () => {
     const d = cur(); if (!d) return;
     for (const k in inputs) { const { inp, out, step } = inputs[k]; inp.value = d.p[k]; out.textContent = fmt(d.p[k], step); out.classList.toggle('changed', Math.abs(d.p[k] - d.base[k]) > step / 2); }
-    $('bdLearn').checked = d.learning !== false; $('bdStop').checked = d.stopCheck !== false;
+    $('bdLearn').checked = d.learning !== false; $('bdStop').checked = d.stopCheck === true;
   };
   const fillSelect = () => {
     const sel = $('bdSel'); sel.innerHTML = '';
@@ -99,7 +99,7 @@ export function buildBotDiag({ setWatch, message }) {
   blurAfter($('bdAll'));
   $('bdLearn').addEventListener('change', (e) => { const on = e.target.checked; for (const d of $('bdAll').checked ? drivers() : [cur()].filter(Boolean)) d.learning = on; e.target.blur(); });
   $('bdStop').addEventListener('change', (e) => { const on = e.target.checked; for (const d of $('bdAll').checked ? drivers() : [cur()].filter(Boolean)) d.stopCheck = on; e.target.blur(); message(on ? 'Stopping-distance check on' : 'Stopping-distance check off: bots only keep a time gap', 2); });
-  $('bdReset').addEventListener('click', (e) => { for (const d of $('bdAll').checked ? drivers() : [cur()].filter(Boolean)) { d.setParams(d.base); d.stopCheck = true; d.learning = true; } syncSliders(); e.target.blur(); });
+  $('bdReset').addEventListener('click', (e) => { for (const d of $('bdAll').checked ? drivers() : [cur()].filter(Boolean)) { d.setParams(d.base); d.stopCheck = false; d.learning = true; } syncSliders(); e.target.blur(); });
   $('bdUnlearn').addEventListener('click', (e) => { for (const d of $('bdAll').checked ? drivers() : [cur()].filter(Boolean)) d.resetLearning(); e.target.blur(); message('Learned corner confidence cleared', 1.5); });
   $('bdCopy').addEventListener('click', (e) => {
     const d = cur(); if (!d) return; const o = {}; for (const [k, , , , step] of AI_PARAMS) o[k] = +d.p[k].toFixed(step < 0.01 ? 3 : 2);
@@ -144,7 +144,7 @@ export function buildBotDiag({ setWatch, message }) {
       <div class="ln"><span>Gear · rpm</span><span>${c.gearLabel()} · ${Math.round(c.rpm / 100) * 100}</span></div>
       <div class="ln"><span>Look-ahead</span><span>${(D.Ld || 0).toFixed(1)} m</span></div>
       <div class="ln"><span>Following at</span><span>${D.follow != null ? Math.round(D.follow * cv) + ' ' + U : '—'}</span></div>
-      ${stopLine(D, cv, U, d.stopCheck !== false)}
+      ${stopLine(D, cv, U, d.stopCheck === true)}
       <div class="ln"><span>Off racing line (plan)</span><span>${((d.lineBias || 0) + (D.overtake || 0)).toFixed(1)} m</span></div>
       <div class="ln"><span>Corner confidence (learned)</span><span>${D.trim != null ? (D.trim * 100).toFixed(1) + '%' : '—'}</span></div>
       <div class="leg"><span><i style="background:#3ddc6e"></i>speeding up</span><span><i style="background:#3da6ff"></i>holding</span><span><i style="background:#ff5a3c"></i>braking</span>

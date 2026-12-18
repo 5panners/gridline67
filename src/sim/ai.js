@@ -150,7 +150,7 @@ export class AIDriver {
         const vo = Math.max(0, o.vfw || 0);
         if (v > vo) {
           const spare = P.stopGap + v * P.stopTime, room = ds - spare, vcap = Math.sqrt(vo * vo + 2 * P.stopDecel * Math.max(0, room));
-          const on = this.stopCheck !== false, limiting = on && vcap < v + 2;   // switchable in the diagnostics panel
+          const on = this.stopCheck === true, limiting = on && vcap < v + 2;   // off by default; switchable in the diagnostics panel
           if (limiting) { this.followSpeed = Math.min(this.followSpeed ?? 1e9, vcap); if (D) D.rel.push({ car: o, kind: 'following' }); }
           // diagnostics: the distance it needs to get down to the other car's speed, against the gap it has
           if (D && (!D.stop || vcap < D.stop.vcap)) D.stop = { car: o, ds, vo, vcap, limiting, on, need: spare + (v * v - vo * vo) / (2 * P.stopDecel), spare };
