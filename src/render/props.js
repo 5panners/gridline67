@@ -45,7 +45,7 @@ export function buildProps(scene, track, st, Q) {
     const [kind, lo, hi] = (k === 1 ? TALL : ROUND)[Math.floor(rand() * (k === 1 ? TALL : ROUND).length)];
     return { kind, x, z, y: track.terrain(x, z) - 0.1, scale: lo + rand() * (hi - lo), turn: rand() * 6.28, variant: Math.floor(rand() * 8) };
   });
-  scene.add(makeForest(forest, { chunk: 250 }));
+  scene.add(makeForest(forest, { chunk: 250, soft: !!Q.antialias }));
 
   // ------------------------------------------------------------ parked cars & caravans in enclosures
   const carBody = mergeGeometries([

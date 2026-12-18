@@ -14,23 +14,65 @@ export const TREE_KINDS = [...new Set(A.trees.map((t) => t.kind))];
 // up the trunk of the picture beside it (dark flecks in the sky over the treeline).
 const PAD = 32, CELL = A.tile + PAD * 2, AW = A.cols * CELL, AH = A.rows * CELL;
 
-let mats = null;
-/** [leaves, shadow depth]: one texture for all the trees */
-function treeMaterials() {
-  if (mats) return mats;
+// The baked pictures are cut out almost on/off, which gives the crowns a hard outline. On load the alpha is feathered:
+// a small blur of the premultiplied picture spreads the leaf colour a few pixels outward and softens the edge, while
+// fully solid pixels keep their own colour and detail. With multisampling (medium and high quality) the soft edge is
+// drawn with alpha-to-coverage and no alpha test (an alpha test would make three.js re-sharpen the edge to one pixel),
+// so it fades out without needing sorted transparency; without multisampling, a plain cut-out.
+const FEATHER = 2;   // box-blur radius in pixels, applied twice (about a 3 px soft edge; 1 px is ~12 cm of a 30 m oak)
+function blur(src, dst, w, h, r, ch) {
+  // separable box blur of `ch` interleaved float channels
+  const tmp = new Float32Array(src.length), n = 2 * r + 1;
+  for (let y = 0; y < h; y++) for (let c = 0; c < ch; c++) {
+    let acc = 0; const row = y * w;
+    for (let x = -r; x <= r; x++) acc += src[(row + Math.min(w - 1, Math.max(0, x))) * ch + c];
+    for (let x = 0; x < w; x++) {
+      tmp[(row + x) * ch + c] = acc / n;
+      acc += src[(row + Math.min(w - 1, x + r + 1)) * ch + c] - src[(row + Math.max(0, x - r)) * ch + c];
+    }
+  }
+  for (let x = 0; x < w; x++) for (let c = 0; c < ch; c++) {
+    let acc = 0;
+    for (let y = -r; y <= r; y++) acc += tmp[(Math.min(h - 1, Math.max(0, y)) * w + x) * ch + c];
+    for (let y = 0; y < h; y++) {
+      dst[(y * w + x) * ch + c] = acc / n;
+      acc += tmp[(Math.min(h - 1, y + r + 1) * w + x) * ch + c] - tmp[(Math.max(0, y - r) * w + x) * ch + c];
+    }
+  }
+}
+function feather(g, w, h) {
+  const im = g.getImageData(0, 0, w, h), d = im.data, N = w * h, f = new Float32Array(N * 4);
+  for (let i = 0; i < N; i++) { const a = d[i * 4 + 3] / 255; f[i * 4] = d[i * 4] * a; f[i * 4 + 1] = d[i * 4 + 1] * a; f[i * 4 + 2] = d[i * 4 + 2] * a; f[i * 4 + 3] = a; }
+  blur(f, f, w, h, FEATHER, 4); blur(f, f, w, h, FEATHER, 4);
+  for (let i = 0; i < N; i++) {
+    const a = f[i * 4 + 3], a0 = d[i * 4 + 3];
+    if (a0 < 250 && a > 0.004) { d[i * 4] = f[i * 4] / a; d[i * 4 + 1] = f[i * 4 + 1] / a; d[i * 4 + 2] = f[i * 4 + 2] / a; }
+    // soft edge: the blurred alpha, eased so the crown's body stays solid and the fringe fades to nothing
+    const e = Math.min(1, Math.max(0, (a - 0.08) / 0.6)); d[i * 4 + 3] = Math.max(a0 >= 250 && a > 0.75 ? 255 : 0, Math.round(e * e * (3 - 2 * e) * 255));
+  }
+  g.putImageData(im, 0, 0);
+}
+
+const mats = new Map();
+/** [leaves, shadow depth]: one texture for all the trees; `soft` = multisampled target (alpha-to-coverage edges) */
+function treeMaterials(soft) {
+  if (mats.has(soft)) return mats.get(soft);
   const canvas = document.createElement('canvas'); canvas.width = AW; canvas.height = AH;
   const map = new THREE.CanvasTexture(canvas);
   new THREE.ImageLoader().load(atlasUrl, (img) => {
-    const g = canvas.getContext('2d'), T = A.tile;
+    const g = canvas.getContext('2d', { willReadFrequently: true }), T = A.tile;
     for (let r = 0; r < A.rows; r++) for (let c = 0; c < A.cols; c++) g.drawImage(img, c * T, r * T, T, T, c * CELL + PAD, r * CELL + PAD, T, T);
+    feather(g, AW, AH);
     map.needsUpdate = true;
   });
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  mats = [
-    new THREE.MeshLambertMaterial({ map, alphaTest: 0.45 }),   // one-sided: double-sided would flip the normal and darken the back
+  const m = [
+    soft ? new THREE.MeshLambertMaterial({ map, alphaToCoverage: true })   // one-sided: double-sided would flip the normal and darken the back
+      : new THREE.MeshLambertMaterial({ map, alphaTest: 0.45 }),
     new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.45 }),
   ];
-  return mats;
+  mats.set(soft, m);
+  return m;
 }
 
 const geoms = new Map();
@@ -54,8 +96,8 @@ const pick = (t) => { const of = A.trees.filter((b) => b.kind === t.kind); retur
  * A forest: [{ kind: 'oak' | 'beech' | 'parkS' | 'parkM' | 'parkL', x, y, z, scale = 1,
  * turn = 0 (radians), variant = any }], merged per `chunk` metre square. Trees cast the cut-out shape of the crown.
  */
-export function makeForest(list, { chunk = 250, shadows = true } = {}) {
-  const [mat, depth] = treeMaterials(), group = new THREE.Group(), cells = new Map();
+export function makeForest(list, { chunk = 250, shadows = true, soft = false } = {}) {
+  const [mat, depth] = treeMaterials(soft), group = new THREE.Group(), cells = new Map();
   for (const t of list) { const key = `${Math.floor(t.x / chunk)},${Math.floor(t.z / chunk)}`; if (!cells.has(key)) cells.set(key, []); cells.get(key).push(t); }
   for (const ts of cells.values()) {
     const n = ts.reduce((a, t) => a + treeGeometry(pick(t)).pos.length / 3, 0);
