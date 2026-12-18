@@ -4,21 +4,56 @@ import { clamp } from './vec.js';
 
 const G = 9.81;
 
+// Tunable driving parameters (live in the bot diagnostics panel, J). [key, label, min, max, step, default, help, rebuild]
+// `rebuild` ones feed the speed profile, which is recomputed when they change.
+export const AI_PARAMS = [
+  ['skill', 'Commitment', 0.8, 1.05, 0.005, 0.97, 'Fraction of the grip limit the driver plans to use', true],
+  ['gripUse', 'Cornering grip used', 0.6, 1.0, 0.01, 0.86, 'Share of the tyre\'s peak grip allowed mid-corner', true],
+  ['brakeUse', 'Braking grip used', 0.5, 1.0, 0.01, 0.92, 'How hard it plans to brake (share of the grip left over)', true],
+  ['driveUse', 'Traction out of corners', 0.3, 0.9, 0.01, 0.62, 'Grip it plans to put down accelerating out', true],
+  ['speedLook', 'Speed look-ahead (s)', 0, 0.5, 0.01, 0.12, 'How far ahead (in time) it reads the target speed', false],
+  ['thrGain', 'Throttle gain', 0.1, 1.5, 0.05, 0.5, 'Throttle per m/s below target', false],
+  ['brkGain', 'Brake gain', 0.04, 0.4, 0.01, 0.16, 'Brake per m/s over target', false],
+  ['thrRamp', 'Throttle squeeze (/s)', 0.5, 6, 0.1, 2.2, 'How fast it feeds the throttle in', false],
+  ['slipLimit', 'Wheelspin allowed', 0.03, 0.2, 0.005, 0.09, 'Rear slip ratio before it lifts', false],
+  ['lookBase', 'Steering look-ahead (m)', 2, 16, 0.5, 7, 'Pure-pursuit distance at rest', false],
+  ['lookGain', 'Look-ahead per m/s (s)', 0.1, 0.8, 0.01, 0.42, 'Extra pursuit distance with speed', false],
+  ['yawDamp', 'Yaw damping', 0, 0.1, 0.002, 0.035, 'Counter-steer against unwanted yaw (catches slides)', false],
+  ['followGap', 'Following gap (s)', 0.3, 2, 0.05, 0.9, 'Gap it keeps behind a car it can\'t pass', false],
+  ['passClosing', 'Pass if closing by (m/s)', 0, 10, 0.5, 3, 'Speed advantage needed to try a pass', false],
+  ['passWidth', 'Passing offset (m)', 2, 5, 0.1, 3, 'How far beside the other car it aims', false],
+  ['aggression', 'Aggression', 0, 1, 0.05, 0.5, 'Below 0.2 it never attempts a pass', false],
+  ['lineBias', 'Line bias (m)', -3, 3, 0.1, 0, 'Lateral preference off the racing line (+ = right)', false],
+];
+export const AI_DEFAULTS = Object.fromEntries(AI_PARAMS.map(p => [p[0], p[5]]));
+
 export class AIDriver {
   constructor(car, track, opts = {}) {
     this.car = car; this.track = track;
-    this.skill = opts.skill ?? 0.97;          // fraction of the limit the driver commits to
-    this.aggression = opts.aggression ?? 0.5;
-    this.lineBias = opts.lineBias ?? 0;       // lateral preference (m) for variety & overtaking
+    this.p = Object.assign({}, AI_DEFAULTS);
+    for (const k in AI_DEFAULTS) if (opts[k] != null) this.p[k] = opts[k];
+    this.base = Object.assign({}, this.p);     // this driver's own settings, for "reset"
+    this.diag = null;                         // filled every tick while the diagnostics view watches this driver
     this.steerI = 0; this.prevErr = 0; this.lastShift = 0;
     this.overtake = 0; this.tc = 1; this.bc = 1; this.followSpeed = null;
     this.seedTrim = opts.trim || null;
     this.buildProfile();
   }
 
+  get skill() { return this.p.skill; } set skill(v) { this.p.skill = v; }
+  get aggression() { return this.p.aggression; } set aggression(v) { this.p.aggression = v; }
+  get lineBias() { return this.p.lineBias; } set lineBias(v) { this.p.lineBias = v; }
+  /** change tunables; recomputes the speed profile when a planning one changed */
+  setParams(o) {
+    let rb = false;
+    for (const [k, , , , , , , r] of AI_PARAMS) if (o[k] != null && o[k] !== this.p[k]) { this.p[k] = o[k]; rb = rb || r; }
+    if (rb) this.buildProfile();
+  }
+  resetLearning() { this.trim.fill(1); }
+
   buildProfile() {
     const tr = this.track, L = tr.line, m = L.m, car = this.car, d = car.def;
-    const M = car.totalMass, mu = d.tyres.model.muy * 0.86 * this.skill;
+    const P = this.p, M = car.totalMass, mu = d.tyres.model.muy * P.gripUse * this.skill;
     const rho = 1.18, cd = d.aero.CdA;
     const Pmax = 296000 * d.gearbox.efficiency; // ~ peak power at wheels
     const v = new Float64Array(m);
@@ -34,7 +69,7 @@ export class AIDriver {
         const vn = v[n];
         const lat = vn * vn * Math.abs(L.k[i]);
         const avail = Math.sqrt(Math.max(0, (mu * G) ** 2 - lat * lat));
-        const a = avail * 0.92 + 0.5 * rho * cd * vn * vn / M;
+        const a = avail * P.brakeUse + 0.5 * rho * cd * vn * vn / M;
         v[i] = Math.min(v[i], Math.sqrt(vn * vn + 2 * a * ds));
       }
       // forward (traction/power)
@@ -42,7 +77,7 @@ export class AIDriver {
         const i = j % m, n = (i + 1) % m;
         const vi = Math.max(v[i], 5);
         const lat = vi * vi * Math.abs(L.k[i]);
-        const avail = Math.sqrt(Math.max(0, (mu * G * 0.62) ** 2 - lat * lat));
+        const avail = Math.sqrt(Math.max(0, (mu * G * P.driveUse) ** 2 - lat * lat));
         const a = Math.max(0, Math.min(avail, Pmax / (M * vi)) - 0.5 * rho * cd * vi * vi / M);
         v[n] = Math.min(v[n], Math.sqrt(vi * vi + 2 * a * ds));
       }
@@ -96,6 +131,7 @@ export class AIDriver {
   // Racecraft: look for cars ahead/alongside, pick a side to pass or tuck in behind
   traffic(dt, world, v) {
     this.followSpeed = null;
+    const P = this.p, D = this.diag; if (D) D.rel.length = 0;
     let want = 0;
     if (!world || world.cars.length < 2) { this.overtake *= 0.98; return; }
     const me = this.car, tr = this.track, L = tr.length;
@@ -108,6 +144,7 @@ export class AIDriver {
       if (ds > -6 && ds < 6 && Math.abs(lat) < 3.2) {
         // alongside: hold our side
         want += lat > 0 ? -1.6 : 1.6;
+        if (D) D.rel.push({ car: o, kind: 'alongside' });
         // into a corner side by side, the car on the outside gives way (unless clearly ahead)
         if (kAhead !== 0 && Math.sign(lat) === kAhead && ds > -3) this.followSpeed = Math.min(this.followSpeed ?? 1e9, v * 0.9);
       } else if (ds >= 6 && ds < 45 && Math.abs(lat) < 2.6) {
@@ -117,13 +154,17 @@ export class AIDriver {
           // pass on the side with more room, if fast enough; otherwise follow
           const roomL = (o.t + tr.half), roomR = (tr.half - o.t);
           const side = roomR > roomL ? 1 : -1;
-          if (closing > 3 && Math.max(roomL, roomR) > 3.6 && this.aggression > 0.2) {
-            want += (o.t + side * 3.0) - (myLine + this.lineBias);
+          if (closing > P.passClosing && Math.max(roomL, roomR) > 3.6 && this.aggression > 0.2) {
+            want += (o.t + side * P.passWidth) - (myLine + this.lineBias);
+            if (D) D.rel.push({ car: o, kind: 'passing', side });
           } else {
             const tgap = ds / Math.max(v, 5);
-            if (tgap < 0.9) this.followSpeed = Math.max(0, (o.vfw || 0) - (0.9 - tgap) * 6);
+            if (tgap < P.followGap) this.followSpeed = Math.max(0, (o.vfw || 0) - (P.followGap - tgap) * 6);
+            if (D) D.rel.push({ car: o, kind: tgap < P.followGap ? 'following' : 'watching' });
           }
-        }
+        } else if (D) D.rel.push({ car: o, kind: 'watching' });
+      } else if (D && ds > -15 && ds < 80 && Math.abs(lat) < 8) {
+        D.rel.push({ car: o, kind: 'watching' });
       }
     }
     want = clamp(want, -tr.half * 1.4, tr.half * 1.4);
@@ -166,11 +207,12 @@ export class AIDriver {
 
   update(dt, world) {
     const car = this.car, tr = this.track, c = car.ctrl;
-    if (car.mech.failed) { this.retire(dt); return; }
+    if (car.mech.failed) { this.retire(dt); if (this.diag) { const D = this.diag; D.state = 'retiring'; D.rel.length = 0; D.p = null; D.thr = car.ctrl.throttle; D.brk = car.ctrl.brake; D.steer = car.ctrl.steer; } return; }
+    const P = this.p, D = this.diag;
     const v = Math.max(0, car.vfw || 0);
     const s = car.s;
     // --- steering (pure pursuit on racing line + lateral bias)
-    const Ld = 7 + v * 0.42;
+    const Ld = P.lookBase + v * P.lookGain;
     const sT = s + Ld;
     this.traffic(dt, world, v);
     let off = tr.lineOffset(sT) + this.lineBias + this.overtake;
@@ -191,7 +233,8 @@ export class AIDriver {
         if (ds > -7 && ds < 7 && Math.abs(o.t - car.t) < 4.5) { if (o.t > car.t) hi = Math.min(hi, o.t - 2.7); else lo = Math.max(lo, o.t + 2.7); }
       }
       off = lo > hi ? (lo + hi) / 2 : clamp(off, lo, hi);
-    }
+      if (D) { D.lo = lo; D.hi = hi; }
+    } else if (D) { D.lo = -1e9; D.hi = 1e9; }
     const lim = tr.half - 1.1;
     const p = tr.pointAt(sT, clamp(off, -lim, lim), this._p || (this._p = {}));
     const dx = p.x - car.pos.x, dz = p.z - car.pos.z;
@@ -207,7 +250,7 @@ export class AIDriver {
     // yaw-rate damping & slip-angle compensation (catch slides)
     const yawRate = -car.w.y; // body y is up; positive heading change (right) is negative w.y
     const expected = v * kappa;
-    delta += (expected - yawRate) * 0.035;
+    delta += (expected - yawRate) * P.yawDamp;
     const maxA = car.def.steering.maxAngle * Math.PI / 180;
     // "feel" for the front limit: don't wind on lock beyond peak front slip angle
     const W0 = car.wheels;
@@ -219,11 +262,12 @@ export class AIDriver {
     const want = clamp(delta / maxA, -1, 1);
     const fwdSlip = Math.abs(W0[0].st.kappa) < 0.3;
     c.steer = Math.abs(want) > 0.12 && fwdSlip ? want * this.steerTrim : want;
+    if (D) { D.p = D.p || {}; D.p.x = p.x; D.p.y = p.y; D.p.z = p.z; D.Ld = Ld; D.off = off; D.steer = c.steer; D.steerTrim = this.steerTrim; D.yawErr = expected - yawRate; }
     this.recover(dt, world);
     if (this.learning !== false) this.learn(dt);
 
     // --- speed control
-    const look = s + v * 0.12;
+    const look = s + v * P.speedLook;
     let vt = this.targetSpeed(look);
     if (startPhase > 0) vt *= 1 - 0.022 * (this.gridRank || 0) * startPhase; // the field strings out into Copse
     if (this.followSpeed !== null) vt = Math.min(vt, this.followSpeed);
@@ -234,11 +278,11 @@ export class AIDriver {
     const rearSlip = v > 8 ? Math.max(W[2].st.kappa, W[3].st.kappa) : Math.max(W[2].st.vsx, W[3].st.vsx) / 8;
     const frontLock = Math.min(W[0].st.kappa, W[1].st.kappa);
     let thr = 0, brk = 0;
-    if (err > -0.3) thr = clamp(0.4 + err * 0.5, 0, 1);
-    else brk = clamp((-err - 0.3) * 0.16, 0, 0.92);
+    if (err > -0.3) thr = clamp(0.4 + err * P.thrGain, 0, 1);
+    else brk = clamp((-err - 0.3) * P.brkGain, 0, 0.92);
     // driver "feel": a learned traction limit (eases off on wheelspin, feeds back in progressively)
     const ra = Math.max(Math.abs(W[2].st.tanA), Math.abs(W[3].st.tanA));
-    const slipExcess = Math.max(rearSlip - 0.09, 0) * 7 + Math.max(ra - 0.085, 0) * 6;
+    const slipExcess = Math.max(rearSlip - P.slipLimit, 0) * 7 + Math.max(ra - 0.085, 0) * 6;
     if (slipExcess > 0) this.tc = Math.max(0.05, this.tc - slipExcess * dt * 12);
     else this.tc = Math.min(1, this.tc + dt * 1.2);
     thr = Math.min(thr, this.tc);
@@ -246,17 +290,26 @@ export class AIDriver {
     const ayg = Math.abs(car.accBody.z) / G;
     thr = Math.min(thr, clamp(1.35 - ayg * 1.0, 0.12, 1));
     const prev = this.thrPrev ?? 0;
-    thr = Math.min(thr, prev + dt * 2.2);
+    thr = Math.min(thr, prev + dt * P.thrRamp);
     this.thrPrev = thr;
     if (frontLock < -0.10) this.bc = Math.max(0.3, this.bc - dt * 6); else this.bc = Math.min(1, this.bc + dt * 2);
     brk *= this.bc;
     c.throttle = thr; c.brake = brk; c.clutch = 0;
+    if (D) {
+      D.v = v; D.vt = vt; D.vPlan = this.targetSpeed(look); D.err = err; D.thr = thr; D.brk = brk; D.tc = this.tc; D.bc = this.bc; D.slipEx = slipExcess;
+      D.follow = this.followSpeed; D.overtake = this.overtake; D.ayg = ayg;
+      const nb = this.trim.length; D.bin = Math.floor(tr.wrapS(s) / 20) % nb; D.trim = this.trim[D.bin];
+      D.state = world && world.raceState === 'grid' ? 'on the grid' : this.stuckT > 0.5 ? 'stuck' : startPhase > 0.3 ? 'start' :
+        D.rel.some(r => r.kind === 'alongside') ? 'side by side' : D.rel.some(r => r.kind === 'passing') ? 'overtaking' :
+        this.followSpeed !== null && vt <= this.followSpeed + 0.01 ? 'following' : brk > 0.02 ? 'braking' : this.tc < 0.9 ? 'traction limit' : thr > 0.9 ? 'full throttle' : 'cornering';
+    }
     if (world && world.raceState === 'running' && this.reaction > 0 && world.raceStart != null && world.time - world.raceStart < this.reaction) {
-      c.clutch = 1; c.brake = 0; c.throttle = car.rpm < 7600 ? 0.55 : 0.08; this.thrPrev = 0.7; return; // reaction to the flag
+      c.clutch = 1; c.brake = 0; c.throttle = car.rpm < 7600 ? 0.55 : 0.08; this.thrPrev = 0.7; if (D) D.state = 'reacting to flag'; return; // reaction to the flag
     }
     if (world && world.raceState === 'countdown') {
       // on the grid: clutch in, foot on the brake, holding the revs up for the flag
       c.clutch = 1; c.brake = 0.5; c.throttle = car.rpm < 7600 - this.lineBias * 300 ? 0.55 : 0.08; c.steer = 0; this.thrPrev = 0.7;
+      if (D) { D.state = 'on the grid'; D.thr = c.throttle; D.brk = c.brake; }
       this.gridT = car.t;
       if (this.gridRank == null) {
         let r = 0; for (const o of world.cars) if (o !== car && o.timing.totalDist + o.s * 0 > -1 && ((o.s - car.s + tr.length * 1.5) % tr.length) - tr.length / 2 > 0.5) r++;

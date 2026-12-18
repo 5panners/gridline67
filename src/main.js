@@ -17,6 +17,7 @@ import { CameraRig, VIEWS } from './render/cameras.js';
 import { AudioSystem } from './audio/audio.js';
 import { Input } from './ui/input.js';
 import { buildTuner } from './ui/tuner.js';
+import { buildBotDiag } from './ui/botdiag.js';
 import { buildSetup, setupDef } from './ui/setup.js';
 
 const $ = (id) => document.getElementById(id);
@@ -36,6 +37,7 @@ const fmtD = (d) => (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(2);
 const input = new Input();
 const audio = new AudioSystem();
 const tuner = buildTuner(audio, () => (player ? player.rpm : 0));
+const botDiag = buildBotDiag({ setWatch: (c) => { watch = c; if (rig) rig.chasePos = null; }, message: (t, d) => message(t, d) });
 const setup = buildSetup(() => player, (id) => CARS[id]);
 let era = ERAS[0], event = era.events[0];
 const prefs = Object.assign({ car: 'lotus49', mode: 'practice', ai: '7', laps: '3', quality: 'high', units: 'mph', fuel: 60, aClutch: true, aBlip: true, aSteer: true, steerCalm: '1', failRate: '0.1', aDamage: true, aTC: true, aGears: true, aRes: true, wheelRange: '1' }, loadPrefs());
@@ -224,13 +226,14 @@ function startSession() {
   finishShown = false; parkedT = 0; $('notes').textContent = ''; simTime = 0; tele.buf = [];
   if (race) message('Formation complete — engines running', 3); else message(event.name + ' · Practice', 3);
   if (audio.ready) audio.announce();
+  botDiag.attach(scene, world);
   running = true; paused = false;
   lastT = performance.now();
   if (!loopOn) { loopOn = true; requestAnimationFrame(loop); }
 }
 
 function quitToMenu() {
-  tuner.close(); setup.close(); running = false; clearCars(); world = null; $('hud').classList.add('hidden'); $('pause').classList.add('hidden');
+  tuner.close(); setup.close(); botDiag.detach(); running = false; clearCars(); world = null; $('hud').classList.add('hidden'); $('pause').classList.add('hidden');
   $('menu').classList.remove('hidden'); if (audio.ready) audio.suspend();
 }
 function setPaused(p) {
@@ -256,6 +259,8 @@ function handleEvents() {
     else if (e === 'telemetry') { teleOn = !teleOn; $('tele').classList.toggle('hidden', !teleOn); $('help').classList.toggle('hidden', teleOn); }
     else if (e === 'tuner') tuner.toggle();
     else if (e === 'setup') setup.toggle();
+    else if (e === 'botdiag') botDiag.toggle();
+    else if (e === 'botprev' || e === 'botnext') botDiag.next(e === 'botnext' ? 1 : -1);
     else if (e === 'mute') { audio.setMuted(!audio.muted); message(audio.muted ? 'Sound off' : 'Sound on', 1.2); }
     else if (e === 'units') { unitsNow = (unitsNow || prefs.units) === 'mph' ? 'kmh' : 'mph'; }   // U: until the page is closed (the menu choice is the saved one)
     else if (e === 'watch') {
@@ -538,6 +543,7 @@ function loop(now) {
   }
   // visuals
   for (const v of visuals) syncCar(v, v.car, dt, camera.position);
+  botDiag.update(dt, unitsNow || prefs.units, camera.position);
   // the car the camera follows: yours, or the one picked with V (its cockpit view uses the roll-hoop camera:
   // rivals have no cockpit interior)
   const focus = watch || player, focusVis = watch ? visuals.find(v => v.car === watch) || playerVis : playerVis;

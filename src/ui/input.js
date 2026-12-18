@@ -19,7 +19,7 @@ export class Input {
   load() { try { return JSON.parse(localStorage.getItem(LS)); } catch { return null; } }
   save() { try { localStorage.setItem(LS, JSON.stringify(this.map)); } catch {} }
   onKey(code) {
-    const m = { KeyE: 'up', ShiftRight: 'up', KeyX: 'up', KeyQ: 'down', ControlRight: 'down', KeyZ: 'down', KeyC: 'camera', KeyR: 'reset', Escape: 'pause', KeyP: 'pause', KeyH: 'hud', KeyT: 'telemetry', KeyM: 'mute', KeyI: 'starter', KeyV: 'watch', KeyB: 'mirrors', Digit1: 'cam1', Digit2: 'cam2', Digit3: 'cam3', Digit4: 'cam4', Digit5: 'cam5', KeyU: 'units', KeyN: 'tuner', KeyG: 'setup' }[code];
+    const m = { KeyE: 'up', ShiftRight: 'up', KeyX: 'up', KeyQ: 'down', ControlRight: 'down', KeyZ: 'down', KeyC: 'camera', KeyR: 'reset', Escape: 'pause', KeyP: 'pause', KeyH: 'hud', KeyT: 'telemetry', KeyM: 'mute', KeyI: 'starter', KeyV: 'watch', KeyB: 'mirrors', Digit1: 'cam1', Digit2: 'cam2', Digit3: 'cam3', Digit4: 'cam4', Digit5: 'cam5', KeyU: 'units', KeyN: 'tuner', KeyG: 'setup', KeyJ: 'botdiag', BracketLeft: 'botprev', BracketRight: 'botnext' }[code];
     if (m) this.events.push(m);
   }
   pad() { const ps = navigator.getGamepads ? navigator.getGamepads() : []; for (const p of ps) if (p && p.connected) return p; return null; }
