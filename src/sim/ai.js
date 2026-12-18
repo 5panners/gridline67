@@ -6,6 +6,7 @@ const G = 9.81;
 
 // Tunable driving parameters (live in the bot diagnostics panel, J). [key, label, min, max, step, default, help, rebuild]
 // `rebuild` ones feed the speed profile, which is recomputed when they change.
+const COOL_SPEED = 22, COOL_DECEL = 1.2;   // cool-down lap after the flag: ~50 mph, eased into at ~0.12 g
 export const AI_PARAMS = [
   ['skill', 'Commitment', 0.8, 1.05, 0.005, 0.97, 'Fraction of the grip limit the driver plans to use', true],
   ['gripUse', 'Cornering grip used', 0.6, 1.0, 0.01, 0.86, 'Share of the tyre\'s peak grip allowed mid-corner', true],
@@ -150,7 +151,7 @@ export class AIDriver {
         const vo = Math.max(0, o.vfw || 0);
         if (v > vo) {
           const spare = P.stopGap + v * P.stopTime, room = ds - spare, vcap = Math.sqrt(vo * vo + 2 * P.stopDecel * Math.max(0, room));
-          const on = this.stopCheck === true, limiting = on && vcap < v + 2;   // off by default; switchable in the diagnostics panel
+          const on = this.stopCheck === true || this.cooling, limiting = on && vcap < v + 2;   // off by default; switchable in the diagnostics panel
           if (limiting) { this.followSpeed = Math.min(this.followSpeed ?? 1e9, vcap); if (D) D.rel.push({ car: o, kind: 'following' }); }
           // diagnostics: the distance it needs to get down to the other car's speed, against the gap it has
           if (D && (!D.stop || vcap < D.stop.vcap)) D.stop = { car: o, ds, vo, vcap, limiting, on, need: spare + (v * v - vo * vo) / (2 * P.stopDecel), spare };
@@ -229,6 +230,7 @@ export class AIDriver {
     // --- steering (pure pursuit on racing line + lateral bias)
     const Ld = P.lookBase + v * P.lookGain;
     const sT = s + Ld;
+    this.cooling = !!(car.timing && car.timing.finished);   // cool-down lap: always use the stopping-distance check
     this.traffic(dt, world, v);
     let off = tr.lineOffset(sT) + this.lineBias + this.overtake;
     // off the grid: hold our lane, then filter onto the racing line before the braking zone for Copse
@@ -285,6 +287,13 @@ export class AIDriver {
     const look = s + v * P.speedLook;
     let vt = this.targetSpeed(look);
     if (startPhase > 0) vt *= 1 - 0.022 * (this.gridRank || 0) * startPhase; // the field strings out into Copse
+    // past the chequered flag: ease off gently (so the cars still racing behind aren't caught out) to a cruising cool-down lap
+    let cool = false;
+    if (car.timing && car.timing.finished && world) {
+      if (this.coolFrom == null) this.coolFrom = Math.max(v, COOL_SPEED);
+      const since = world.time - (car.timing.finishTime ?? world.time);
+      vt = Math.min(vt, Math.max(COOL_SPEED, this.coolFrom - COOL_DECEL * since)); cool = true;
+    }
     if (this.followSpeed !== null) vt = Math.min(vt, this.followSpeed);
     if (world && world.raceState === 'grid') vt = 0;
     const err = vt - v;
@@ -314,7 +323,7 @@ export class AIDriver {
       D.v = v; D.vt = vt; D.vPlan = this.targetSpeed(look); D.err = err; D.thr = thr; D.brk = brk; D.tc = this.tc; D.bc = this.bc; D.slipEx = slipExcess;
       D.follow = this.followSpeed; D.overtake = this.overtake; D.ayg = ayg;
       const nb = this.trim.length; D.bin = Math.floor(tr.wrapS(s) / 20) % nb; D.trim = this.trim[D.bin];
-      D.state = world && world.raceState === 'grid' ? 'on the grid' : this.stuckT > 0.5 ? 'stuck' : startPhase > 0.3 ? 'start' :
+      D.state = world && world.raceState === 'grid' ? 'on the grid' : cool ? 'cool-down lap' : this.stuckT > 0.5 ? 'stuck' : startPhase > 0.3 ? 'start' :
         D.rel.some(r => r.kind === 'alongside') ? 'side by side' : D.rel.some(r => r.kind === 'passing') ? 'overtaking' :
         this.followSpeed !== null && vt <= this.followSpeed + 0.01 ? 'following' : brk > 0.02 ? 'braking' : this.tc < 0.9 ? 'traction limit' : thr > 0.9 ? 'full throttle' : 'cornering';
     }
