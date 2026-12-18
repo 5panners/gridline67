@@ -87,7 +87,7 @@ export function buildTrack(scene, track, Q) {
   const lineGeos = [];
   for (const side of [-1, 1]) lineGeos.push(strip(track, 0, L, 3, [side * (half - 0.45), side * (half - 0.3)].sort((a, b) => a - b), (s, t, x, z) => H(s, t, x, z) + 0.018, (s) => { const w = 0.75 + 0.25 * Math.sin(s * 0.03); return [w, w, w * 0.96]; }));
   lineGeos.push(strip(track, -0.6, 0.6, 0.4, [-half, 0, half], (s, t, x, z) => H(s, t, x, z) + 0.02, null));
-  for (let i = 0; i < 22; i++) { // 4-3-4 grid slots (period British GP format)
+  for (let i = 0; i < 21; i++) { // grid slots: rows of three
     const g = track.gridSlot(i), sb = g.s - L + 2.4;
     lineGeos.push(strip(track, sb - 0.2, sb + 0.2, 0.4, [g.t - 1.0, g.t + 1.0], (s, tt, x, z) => H(s, tt, x, z) + 0.02, null));
   }

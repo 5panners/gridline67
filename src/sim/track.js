@@ -150,12 +150,12 @@ export class Track {
 
   // Nearest centreline position for a world point. hint: last known sample index (or -1)
   // starting grid, 4-3-4 rows behind the line (row pitch 11 m, staggered), pole on the inside of Copse
+  // Starting grid: rows of three (up to 7 rows for 21 cars), 4.5 m between cars and 15 m between rows, the middle car
+  // of each row 4 m further back so nobody launches wheel to wheel. Pole is on the inside of Copse. The back row is
+  // ~104 m behind the line, well inside the 170 m straight.
   gridSlot(i) {
-    let row = 0, k = i;
-    while (k >= (row % 2 ? 3 : 4)) { k -= row % 2 ? 3 : 4; row++; }
-    const n = row % 2 ? 3 : 4;
-    const t = (n === 4 ? [-5.4, -1.8, 1.8, 5.4] : [-3.6, 0, 3.6])[k];
-    return { s: this.length - 10 - row * 11 - (k % 2) * 1.5, t: -t };
+    const row = Math.floor(i / 3), k = i % 3;
+    return { s: this.length - 10 - row * 15 - (k === 1 ? 4 : 0), t: [4.5, 0, -4.5][k] };
   }
 
   // Straw-bale walls (solid for the physics, drawn from the same list): outside of every corner, at the

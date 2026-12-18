@@ -189,7 +189,7 @@ function startSession() {
   const assists = { autoClutch: prefs.aClutch, autoBlip: prefs.aBlip };
   const mkAI = (i) => ({ skill: 0.95 + 0.045 * ((i * 7919) % 10) / 10, trim: event.aiTrim, lineBias: ((i * 37) % 9 - 4) * 0.18, aggression: 0.4 + ((i * 13) % 5) * 0.1 });
   if (race) {
-    // 1967 grid: 4-3-4 rows. Player starts mid-grid.
+    // grid: rows of three, spaced out to keep the start clean. Player starts mid-grid.
     const total = nAI + 1, slots = [];
     for (let i = 0; i < total; i++) slots.push(track.gridSlot(i));
     const pslot = Math.min(slots.length - 1, Math.floor(total * 0.55));

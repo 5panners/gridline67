@@ -141,6 +141,15 @@ export class AIDriver {
       if (o === me) continue;
       let ds = o.s - me.s; if (ds < -L / 2) ds += L; if (ds > L / 2) ds -= L;
       const lat = o.t - myT;
+      // stopping distance: whatever else it is doing (even lining up a pass), never be faster than the speed from which
+      // it could still brake to the other car's speed in the gap there is (a few metres plus a quarter second kept spare)
+      if (ds > 4 && ds < 100 && Math.abs(lat) < 2.2) {
+        const vo = Math.max(0, o.vfw || 0);
+        if (v > vo) {
+          const room = ds - 5 - v * 0.25, vcap = Math.sqrt(vo * vo + 2 * 6.5 * Math.max(0, room));
+          if (vcap < v + 2) { this.followSpeed = Math.min(this.followSpeed ?? 1e9, vcap); if (D) D.rel.push({ car: o, kind: 'following' }); }
+        }
+      }
       if (ds > -6 && ds < 6 && Math.abs(lat) < 3.2) {
         // alongside: hold our side
         want += lat > 0 ? -1.6 : 1.6;
@@ -159,7 +168,7 @@ export class AIDriver {
             if (D) D.rel.push({ car: o, kind: 'passing', side });
           } else {
             const tgap = ds / Math.max(v, 5);
-            if (tgap < P.followGap) this.followSpeed = Math.max(0, (o.vfw || 0) - (P.followGap - tgap) * 6);
+            if (tgap < P.followGap) this.followSpeed = Math.min(this.followSpeed ?? 1e9, Math.max(0, (o.vfw || 0) - (P.followGap - tgap) * 6));
             if (D) D.rel.push({ car: o, kind: tgap < P.followGap ? 'following' : 'watching' });
           }
         } else if (D) D.rel.push({ car: o, kind: 'watching' });
