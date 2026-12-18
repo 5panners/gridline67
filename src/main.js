@@ -443,7 +443,7 @@ const NO_CARS = [];
 function failureSmoke(dt) {
   for (let i = fails.length - 1; i >= 0; i--) {
     const f = fails[i], c = f.car; f.t += dt;
-    const dur = f.kind === 'blow' ? 18 : 6, k = Math.max(0, 1 - f.t / dur);
+    const dur = f.kind === 'blow' ? 90 : 6, k = Math.max(0, 1 - f.t / dur);
     if (k <= 0) { fails.splice(i, 1); continue; }
     // oil smoke pouring from the back of the engine, thinning out as the car slows and the oil burns off
     f.acc = (f.acc || 0) + (f.kind === 'blow' ? 40 : 12) * k * dt;
