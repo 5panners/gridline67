@@ -20,6 +20,9 @@ export const AI_PARAMS = [
   ['lookGain', 'Look-ahead per m/s (s)', 0.1, 0.8, 0.01, 0.42, 'Extra pursuit distance with speed', false],
   ['yawDamp', 'Yaw damping', 0, 0.1, 0.002, 0.035, 'Counter-steer against unwanted yaw (catches slides)', false],
   ['followGap', 'Following gap (s)', 0.3, 2, 0.05, 0.9, 'Gap it keeps behind a car it can\'t pass', false],
+  ['stopDecel', 'Stopping check: braking (m/s²)', 3, 10, 0.1, 6.5, 'Braking it counts on when closing on a slower car (lower = more cautious)', false],
+  ['stopGap', 'Stopping check: gap kept (m)', 0, 15, 0.5, 5, 'Distance it still wants once down to the other car\'s speed', false],
+  ['stopTime', 'Stopping check: reaction (s)', 0, 1, 0.05, 0.25, 'Extra time kept spare at its own speed', false],
   ['passClosing', 'Pass if closing by (m/s)', 0, 10, 0.5, 3, 'Speed advantage needed to try a pass', false],
   ['passWidth', 'Passing offset (m)', 2, 5, 0.1, 3, 'How far beside the other car it aims', false],
   ['aggression', 'Aggression', 0, 1, 0.05, 0.5, 'Below 0.2 it never attempts a pass', false],
@@ -131,7 +134,7 @@ export class AIDriver {
   // Racecraft: look for cars ahead/alongside, pick a side to pass or tuck in behind
   traffic(dt, world, v) {
     this.followSpeed = null;
-    const P = this.p, D = this.diag; if (D) D.rel.length = 0;
+    const P = this.p, D = this.diag; if (D) { D.rel.length = 0; D.stop = null; }
     let want = 0;
     if (!world || world.cars.length < 2) { this.overtake *= 0.98; return; }
     const me = this.car, tr = this.track, L = tr.length;
@@ -146,8 +149,11 @@ export class AIDriver {
       if (ds > 4 && ds < 100 && Math.abs(lat) < 2.2) {
         const vo = Math.max(0, o.vfw || 0);
         if (v > vo) {
-          const room = ds - 5 - v * 0.25, vcap = Math.sqrt(vo * vo + 2 * 6.5 * Math.max(0, room));
-          if (vcap < v + 2) { this.followSpeed = Math.min(this.followSpeed ?? 1e9, vcap); if (D) D.rel.push({ car: o, kind: 'following' }); }
+          const spare = P.stopGap + v * P.stopTime, room = ds - spare, vcap = Math.sqrt(vo * vo + 2 * P.stopDecel * Math.max(0, room));
+          const on = this.stopCheck !== false, limiting = on && vcap < v + 2;   // switchable in the diagnostics panel
+          if (limiting) { this.followSpeed = Math.min(this.followSpeed ?? 1e9, vcap); if (D) D.rel.push({ car: o, kind: 'following' }); }
+          // diagnostics: the distance it needs to get down to the other car's speed, against the gap it has
+          if (D && (!D.stop || vcap < D.stop.vcap)) D.stop = { car: o, ds, vo, vcap, limiting, on, need: spare + (v * v - vo * vo) / (2 * P.stopDecel), spare };
         }
       }
       if (ds > -6 && ds < 6 && Math.abs(lat) < 3.2) {

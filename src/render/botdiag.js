@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 
 const N = 120;                       // path samples
+const SN = 40;                       // stopping-bar samples
 const KIND_COL = { following: 0xff4d3d, passing: 0x3dd6ff, alongside: 0xffc23d, watching: 0x9aa3a8 };
 
 function textSprite() {
@@ -62,6 +63,16 @@ export class BotDiagOverlay {
       const t = textSprite(); t.scale.set(0.1, 0.028, 1); this.group.add(t);
       this.boxes.push({ b, t });
     }
+    // stopping-distance check: a bar along its lane from the car out to the distance it needs to get down to the slower
+    // car's speed (magenta = room to spare, red = it is braking because of it, amber = check switched off and short),
+    // with a cross-bar where it would be down to speed and a label
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SN * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    const si = []; for (let i = 0; i < SN - 1; i++) { const a = i * 2; si.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } sg.setIndex(si);
+    this.stop = new THREE.Mesh(sg, new THREE.MeshBasicMaterial(additive({ color: 0xff00c8, opacity: 0.75, side: THREE.DoubleSide })));
+    this.stop.frustumCulled = false; this.stop.renderOrder = 11; this.group.add(this.stop);
+    this.stopEnd = this.makeLine(2, 0xffffff, 1); this.stopEnd.material.depthTest = false; this.group.add(this.stopEnd);
+    this.stopTag = textSprite(); this.stopTag.scale.set(0.12, 0.034, 1); this.group.add(this.stopTag);
     this._p = {}; this._f = {};
   }
   makeLine(n, col, op) {
@@ -105,6 +116,24 @@ export class BotDiagOverlay {
     }
     this.path.geometry.attributes.position.needsUpdate = true; this.path.geometry.attributes.color.needsUpdate = true;
     this.line.geometry.attributes.position.needsUpdate = true;
+    // --- stopping-distance check
+    const S = D.stop;
+    if (S && S.need > 0.5) {
+      const col = S.limiting ? 0xff3b2f : !S.on && S.need > S.ds ? 0xffc23d : 0xff00c8;
+      this.stop.material.color.setHex(col); this.stopEnd.material.color.setHex(col);
+      const sp = this.stop.geometry.attributes.position.array, len = Math.min(S.need, 160), tt0 = car.t;
+      for (let i = 0; i < SN; i++) {
+        const s = tr.wrapS(car.s + 2.5 + (len - 2.5) * i / (SN - 1)), fr = tr.frameAt(s, f);
+        for (let k = 0; k < 2; k++) { const tt = tt0 + (k ? 0.18 : -0.18), x = fr.x + fr.rx * tt, z = fr.z + fr.rz * tt; sp.set([x, tr.heightAtST(s, tt, x, z) + H * 2, z], (i * 2 + k) * 3); }
+      }
+      this.stop.geometry.attributes.position.needsUpdate = true;
+      const se = tr.wrapS(car.s + len), fe = tr.frameAt(se, f), ea = this.stopEnd.geometry.attributes.position.array;
+      for (let k = 0; k < 2; k++) { const tt = tt0 + (k ? 1.1 : -1.1), x = fe.x + fe.rx * tt, z = fe.z + fe.rz * tt; ea.set([x, tr.heightAtST(se, tt, x, z) + 0.12, z], k * 3); }
+      this.stopEnd.geometry.attributes.position.needsUpdate = true;
+      setSprite(this.stopTag, `STOP ${Math.round(S.need)} m · GAP ${Math.round(S.ds)} m`, '#' + col.toString(16).padStart(6, '0'));
+      tr.pointAt(se, tt0, p); this.stopTag.position.set(p.x, p.y + 0.4, p.z);
+      this.stop.visible = this.stopEnd.visible = this.stopTag.visible = true;
+    } else this.stop.visible = this.stopEnd.visible = this.stopTag.visible = false;
     // --- corridor edges
     const edge = (L, tEdge) => {
       if (!(Math.abs(tEdge) < 50)) { L.visible = false; return; }

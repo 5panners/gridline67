@@ -44,7 +44,8 @@ export function buildBotDiag({ setWatch, message }) {
   panel.innerHTML = `<header><h2>Bot diagnostics</h2>
     <div class="row"><button id="bdPrev">◀ [</button><select id="bdSel"></select><button id="bdNext">] ▶</button></div>
     <div class="row"><label><input type="checkbox" id="bdFollow" checked>Camera follows bot</label><label><input type="checkbox" id="bdAll">Apply to all bots</label></div>
-    <div class="row"><label><input type="checkbox" id="bdLearn" checked>Learning (backs off where it slid)</label></div></header>
+    <div class="row"><label><input type="checkbox" id="bdLearn" checked>Learning (backs off where it slid)</label></div>
+    <div class="row"><label><input type="checkbox" id="bdStop" checked>Stopping-distance check (brakes for slower cars ahead)</label></div></header>
     <div class="list" id="bdList"></div>
     <div class="btns"><button id="bdReset">Reset this bot</button><button id="bdUnlearn">Forget learning</button><button id="bdCopy">Copy settings</button><button class="primary" id="bdHide">Hide panel (J)</button></div>`;
   document.body.appendChild(panel);
@@ -76,7 +77,7 @@ export function buildBotDiag({ setWatch, message }) {
   const syncSliders = () => {
     const d = cur(); if (!d) return;
     for (const k in inputs) { const { inp, out, step } = inputs[k]; inp.value = d.p[k]; out.textContent = fmt(d.p[k], step); out.classList.toggle('changed', Math.abs(d.p[k] - d.base[k]) > step / 2); }
-    $('bdLearn').checked = d.learning !== false;
+    $('bdLearn').checked = d.learning !== false; $('bdStop').checked = d.stopCheck !== false;
   };
   const fillSelect = () => {
     const sel = $('bdSel'); sel.innerHTML = '';
@@ -97,7 +98,8 @@ export function buildBotDiag({ setWatch, message }) {
   $('bdFollow').addEventListener('change', (e) => { const d = cur(); setWatch(e.target.checked && d ? d.car : null); e.target.blur(); });
   blurAfter($('bdAll'));
   $('bdLearn').addEventListener('change', (e) => { const on = e.target.checked; for (const d of $('bdAll').checked ? drivers() : [cur()].filter(Boolean)) d.learning = on; e.target.blur(); });
-  $('bdReset').addEventListener('click', (e) => { for (const d of $('bdAll').checked ? drivers() : [cur()].filter(Boolean)) d.setParams(d.base); syncSliders(); e.target.blur(); });
+  $('bdStop').addEventListener('change', (e) => { const on = e.target.checked; for (const d of $('bdAll').checked ? drivers() : [cur()].filter(Boolean)) d.stopCheck = on; e.target.blur(); message(on ? 'Stopping-distance check on' : 'Stopping-distance check off: bots only keep a time gap', 2); });
+  $('bdReset').addEventListener('click', (e) => { for (const d of $('bdAll').checked ? drivers() : [cur()].filter(Boolean)) { d.setParams(d.base); d.stopCheck = true; d.learning = true; } syncSliders(); e.target.blur(); });
   $('bdUnlearn').addEventListener('click', (e) => { for (const d of $('bdAll').checked ? drivers() : [cur()].filter(Boolean)) d.resetLearning(); e.target.blur(); message('Learned corner confidence cleared', 1.5); });
   $('bdCopy').addEventListener('click', (e) => {
     const d = cur(); if (!d) return; const o = {}; for (const [k, , , , step] of AI_PARAMS) o[k] = +d.p[k].toFixed(step < 0.01 ? 3 : 2);
@@ -115,6 +117,15 @@ export function buildBotDiag({ setWatch, message }) {
 
   const bar = (frac, col, mark) => `<div class="bar"><i style="width:${(Math.max(0, Math.min(1, frac)) * 100).toFixed(1)}%;background:${col}"></i>${mark != null ? `<b style="left:${(Math.max(0, Math.min(1, mark)) * 100).toFixed(1)}%"></b>` : ''}</div>`;
   const sbar = (v) => { const a = Math.max(-1, Math.min(1, v)); const l = a < 0 ? 50 + a * 50 : 50, w = Math.abs(a) * 50; return `<div class="bar"><i style="left:${l}%;width:${w}%;background:#3dd6ff"></i><b style="left:50%"></b></div>`; };
+  // stopping-distance check: the slower car ahead it is watching, the gap, the distance it needs, the speed cap
+  function stopLine(D, cv, U, on) {
+    const S = D.stop;
+    if (!S) return `<div class="ln"><span>Stopping check</span><span style="color:${on ? '#3ddc6e' : '#8a96a0'}">${on ? 'clear' : 'OFF'}</span></div>`;
+    const col = S.limiting ? '#ff5a3c' : !S.on && S.need > S.ds ? '#ffc23d' : '#3ddc6e';
+    const what = S.limiting ? `braking: cap ${Math.round(S.vcap * cv)} ${U}` : !S.on ? (S.need > S.ds ? 'OFF: would brake' : 'OFF') : 'room to stop';
+    return `<div class="ln"><span>Stopping check · ${S.car.name}</span><span style="color:${col}">${what}</span></div>
+      <div class="ln"><span>Gap / needs</span><span>${S.ds.toFixed(0)} m / ${S.need.toFixed(0)} m</span></div>${bar(Math.min(1, S.need / Math.max(1, S.ds) / 2), col, 0.5)}`;
+  }
   function readout(units) {
     const d = cur(), D = d && d.diag; if (!D) return;
     const c = d.car, cv = units === 'kmh' ? 3.6 : 2.23694, U = units === 'kmh' ? 'km/h' : 'mph';
@@ -133,10 +144,11 @@ export function buildBotDiag({ setWatch, message }) {
       <div class="ln"><span>Gear · rpm</span><span>${c.gearLabel()} · ${Math.round(c.rpm / 100) * 100}</span></div>
       <div class="ln"><span>Look-ahead</span><span>${(D.Ld || 0).toFixed(1)} m</span></div>
       <div class="ln"><span>Following at</span><span>${D.follow != null ? Math.round(D.follow * cv) + ' ' + U : '—'}</span></div>
+      ${stopLine(D, cv, U, d.stopCheck !== false)}
       <div class="ln"><span>Off racing line (plan)</span><span>${((d.lineBias || 0) + (D.overtake || 0)).toFixed(1)} m</span></div>
       <div class="ln"><span>Corner confidence (learned)</span><span>${D.trim != null ? (D.trim * 100).toFixed(1) + '%' : '—'}</span></div>
       <div class="leg"><span><i style="background:#3ddc6e"></i>speeding up</span><span><i style="background:#3da6ff"></i>holding</span><span><i style="background:#ff5a3c"></i>braking</span>
-      <span><i style="background:#ff4d3d"></i>following</span><span><i style="background:#3dd6ff"></i>passing</span><span><i style="background:#ffc23d"></i>alongside</span></div>`;
+      <span><i style="background:#ff4d3d"></i>following</span><span><i style="background:#ff00c8"></i>stopping distance</span><span><i style="background:#3dd6ff"></i>passing</span><span><i style="background:#ffc23d"></i>alongside</span></div>`;
   }
 
   return {
