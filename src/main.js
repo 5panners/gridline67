@@ -52,12 +52,6 @@ if (!prefs.lapsV2) { if (prefs.laps === '5') prefs.laps = '3'; prefs.lapsV2 = tr
 if (!loadPrefs().quality && (navigator.hardwareConcurrency || 8) <= 4) prefs.quality = 'med';
 
 function buildMenu() {
-  const eras = $('eras');
-  for (const e of ERAS) {
-    const b = document.createElement('button'); b.className = 'era'; b.textContent = e.label; b.title = e.blurb + (e.available ? '' : ' — coming later');
-    b.setAttribute('aria-pressed', e === era ? 'true' : 'false'); b.disabled = !e.available;
-    eras.appendChild(b);
-  }
   for (const k of ['car', 'mode', 'ai', 'laps', 'quality', 'units', 'fuel', 'wheelRange', 'steerCalm', 'failRate']) $(k).value = prefs[k];
   // car picker: cards act as a radio group; choosing one updates the specs, description and poster
   const CAR_TEXT = {

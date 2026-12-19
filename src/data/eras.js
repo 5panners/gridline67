@@ -1,5 +1,5 @@
-// Season catalogue. Each era plugs in its own car/track data; the physics core is era-agnostic
-// (wings, ground effect, turbo boost, hybrid ERS and DRS hook in via aero/engine definitions).
+// Season catalogue: the game is set in the 1960s (3-litre formula, cross-ply tyres, no wings). An era bundles
+// its events, cars and AI training data.
 import silverstone1967 from './tracks/silverstone1967.js';
 import lotus49 from './cars/lotus49.js';
 import lotus49trim from './ai/silverstone1967_lotus49.js';
@@ -8,12 +8,6 @@ export const CARS = { lotus49, ferrari312 };
 
 export const ERAS = [
   { id: '1960s', label: '1960s', blurb: '3-litre formula · cross-ply tyres · no wings', available: true, events: [{ id: 'gb1967', name: 'British Grand Prix', date: '15 July 1967', track: silverstone1967, car: lotus49, cars: [lotus49, ferrari312], aiTrim: lotus49trim }] },
-  { id: '1970s', label: '1970s', blurb: 'Wings, slicks & ground effect', available: false },
-  { id: '1980s', label: '1980s', blurb: 'The turbo era', available: false },
-  { id: '1990s', label: '1990s', blurb: 'Active suspension & V10s', available: false },
-  { id: '2000s', label: '2000s', blurb: 'V10 peak · grooved tyres', available: false },
-  { id: '2010s', label: '2010s', blurb: 'KERS, DRS & hybrid V6', available: false },
-  { id: '2020s', label: '2020s–2026', blurb: 'Ground effect returns · 2026 active aero', available: false },
 ];
 
 // 1967 grid colours for the opposition (all running the same physics model in this slice)
