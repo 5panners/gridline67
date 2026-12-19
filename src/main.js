@@ -1,4 +1,4 @@
-// Gridline — game shell: menus, world construction, sessions, game loop, HUD.
+// Redline 67 — game shell: menus, world construction, sessions, game loop, HUD.
 import * as THREE from 'three';
 import { Track } from './sim/track.js';
 import { World } from './sim/world.js';
