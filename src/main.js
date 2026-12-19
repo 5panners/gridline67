@@ -220,7 +220,7 @@ function startSession() {
   }
   cockpit = buildCockpit(player, playerVis);
   if (mirrorRT) for (const m of playerVis.mirrors) { m.material.map = mirrorRT.texture; m.material.color.set(0xffffff); m.material.needsUpdate = true; }
-  rig.setView(rig.view || 'cockpit');
+  rig.setView(VIEWS.includes(prefs.view) ? prefs.view : 'cockpit');   // the last camera you used
   $('standings').classList.toggle('hidden', world.cars.length < 2);
   $('hud').classList.toggle('hidden', !hudOn);
   finishShown = false; parkedT = 0; $('notes').textContent = ''; simTime = 0; tele.buf = [];
@@ -252,8 +252,10 @@ function handleEvents() {
     if (paused || !running) continue;
     if (e === 'up') player.shiftUp();
     else if (e === 'down') player.shiftDown();
-    else if (e === 'camera') rig.next();
-    else if (e.startsWith('cam')) rig.setView(VIEWS[parseInt(e.slice(3), 10) - 1]);
+    else if (e === 'camera' || e.startsWith('cam')) {
+      if (e === 'camera') rig.next(); else rig.setView(VIEWS[parseInt(e.slice(3), 10) - 1]);
+      if (VIEWS.includes(rig.view) && prefs.view !== rig.view) { prefs.view = rig.view; savePrefs(prefs); }
+    }
     else if (e === 'reset') recoverPlayer();
     else if (e === 'hud') { hudOn = !hudOn; $('hud').classList.toggle('hidden', !hudOn); }
     else if (e === 'telemetry') { teleOn = !teleOn; $('tele').classList.toggle('hidden', !teleOn); $('help').classList.toggle('hidden', teleOn); }

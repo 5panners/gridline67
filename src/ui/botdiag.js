@@ -179,8 +179,11 @@ export function buildBotDiag({ setWatch, message }) {
     /** new session: the overlay lives in the scene, the drivers in the world */
     attach(sc, w) {
       if (sc !== scene) { scene = sc; overlay = new BotDiagOverlay(sc); }
+      // a new session starts in your own car with diagnostics closed; the saved settings still apply, and J picks up
+      // the bot you last had selected
+      if (mode) setMode(0);
       world = w; for (const d of drivers()) restore(d);
-      idx = Math.max(0, drivers().findIndex(d => d.car.name === store.ui.sel)); if (mode > 0) { fillSelect(); select(idx); }
+      idx = Math.max(0, drivers().findIndex(d => d.car.name === store.ui.sel));
     },
     detach() { if (mode) setMode(0); world = null; },
     toggle() { setMode((mode + 1) % 3); },
