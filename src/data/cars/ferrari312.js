@@ -43,7 +43,7 @@ export default {
     },
   },
   gearbox: {
-    ratios: [-3.0, 0, 2.82, 2.05, 1.62, 1.33, 1.10], // R, N, 1..5 (estimate, geared for ~10,800 rpm at Silverstone)
+    ratios: [-3.0, 0, 2.82, 2.05, 1.62, 1.33, 1.10], // R, N, 1..5 (estimate, geared for ~10,800 rpm at Silverwood)
     final: 4.25, efficiency: 0.93, shiftTime: 0.17, type: 'H', clutchTorque: 600,
   },
   diff: { preload: 50, rampPower: 0.35, rampCoast: 0.22 },

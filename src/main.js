@@ -18,6 +18,7 @@ import { AudioSystem } from './audio/audio.js';
 import { Input } from './ui/input.js';
 import { buildTuner } from './ui/tuner.js';
 import { buildBotDiag } from './ui/botdiag.js';
+import { buildLapTimes } from './ui/laptimes.js';
 import { buildSetup, setupDef } from './ui/setup.js';
 
 const $ = (id) => document.getElementById(id);
@@ -40,6 +41,8 @@ const tuner = buildTuner(audio, () => (player ? player.rpm : 0));
 const botDiag = buildBotDiag({ setWatch: (c) => { watch = c; if (rig) rig.chasePos = null; }, message: (t, d) => message(t, d) });
 const setup = buildSetup(() => player, (id) => CARS[id]);
 let era = ERAS[0], event = era.events[0];
+const lapTimes = buildLapTimes({ track: event.track, cars: CARS });
+let lapRecovered = false;   // R used on the current lap: the lap is saved but can't be a personal best
 const prefs = Object.assign({ car: 'lotus49', mode: 'practice', ai: '7', laps: '3', quality: 'high', units: 'mph', fuel: 60, aClutch: true, aBlip: true, aSteer: true, steerCalm: '1', failRate: '0.1', aDamage: true, aTC: true, aGears: true, aRes: true, wheelRange: '1' }, loadPrefs());
 // guess a sensible default for low-power or small screens the first time
 if (loadPrefs().aSteer === false && loadPrefs().steerCalm == null) prefs.steerCalm = '0';   // the old on/off assist was switched off
@@ -94,6 +97,8 @@ function buildMenu() {
   $('pauseMix').addEventListener('click', () => { setPaused(false); tuner.open('mix'); });
   $('pauseSetup').addEventListener('click', () => { setPaused(false); setup.open(); });
   $('restart').addEventListener('click', () => { setPaused(false); startSession(); });
+  $('lapsBtn').addEventListener('click', () => lapTimes.show(prefs.car));
+  $('pauseLaps').addEventListener('click', () => lapTimes.show(player && player.def.id));
   $('quit').addEventListener('click', quitToMenu);
   $('resAgain').addEventListener('click', () => { $('results').classList.add('hidden'); startSession(); });
   $('resMenu').addEventListener('click', () => { $('results').classList.add('hidden'); quitToMenu(); });
@@ -109,9 +114,8 @@ function readMenu() {
 let renderer, scene, camera, rig, track, world, built = null, builtQuality = null;
 let debrisMs = 0, unitsNow = null, starter = null, startedAt = null, flagUntil = 0;   // unitsNow: units switched with U (not saved)
 let skids = null, smoke = null, oilSmoke = null, debris = null, player = null, playerVis = null, cockpit = null, visuals = [], mirrorRT = null, mirrorCam = null;
-let paused = false, running = false, hudOn = true, teleOn = false, lastT = 0, simTime = 0;
+let paused = false, running = false, hudOn = true, lastT = 0, simTime = 0;
 let msgUntil = 0, finishShown = false, parkedT = 0, frameMs = 16, propsFx = null, skyFx = null, structures = null, crowd = null;
-const tele = { buf: [], t: 0 };
 
 const progress = async (p, txt) => { $('loadBar').style.width = (p * 100).toFixed(0) + '%'; if (txt) $('loadTxt').textContent = txt; await new Promise(r => setTimeout(r, 0)); };
 
@@ -179,7 +183,7 @@ function clearCars() {
 }
 
 function startSession() {
-  setup.close(); watch = null;
+  setup.close(); watch = null; lapRecovered = false;
   clearCars(); if (skids) skids.clear(); if (smoke) smoke.clear(); if (oilSmoke) oilSmoke.clear(); if (debris) debris.clear(); startedAt = null; flagUntil = 0; if (starter) starter.set('idle'); if (propsFx && propsFx.bales) propsFx.bales.reset();
   const race = prefs.mode === 'race', nAI = parseInt(prefs.ai, 10);
   world = new World(track, { mode: prefs.mode, laps: parseInt(prefs.laps, 10) });
@@ -223,7 +227,7 @@ function startSession() {
   rig.setView(VIEWS.includes(prefs.view) ? prefs.view : 'cockpit');   // the last camera you used
   $('standings').classList.toggle('hidden', world.cars.length < 2);
   $('hud').classList.toggle('hidden', !hudOn);
-  finishShown = false; parkedT = 0; $('notes').textContent = ''; simTime = 0; tele.buf = [];
+  finishShown = false; parkedT = 0; $('notes').textContent = ''; simTime = 0;
   if (race) message('Formation complete — engines running', 3); else message(event.name + ' · Practice', 3);
   if (audio.ready) audio.announce();
   botDiag.attach(scene, world);
@@ -258,7 +262,6 @@ function handleEvents() {
     }
     else if (e === 'reset') recoverPlayer();
     else if (e === 'hud') { hudOn = !hudOn; $('hud').classList.toggle('hidden', !hudOn); }
-    else if (e === 'telemetry') { teleOn = !teleOn; $('tele').classList.toggle('hidden', !teleOn); $('help').classList.toggle('hidden', teleOn); }
     else if (e === 'tuner') tuner.toggle();
     else if (e === 'setup') setup.toggle();
     else if (e === 'botdiag') botDiag.toggle();
@@ -280,7 +283,7 @@ function recoverPlayer() {
   const s = loc.s, t = Math.max(-track.half + 2.5, Math.min(track.half - 2.5, loc.t));
   player.place(s, t, 0); player.engine.running = true; player.gear = 2; player.targetGear = 2;
   player.ctrl.throttle = 0; player.ctrl.brake = 0; tcK = 0.4; autoShiftT = 0; lastAutoDir = 0;
-  message('Marshals recover the car', 2);
+  message('Marshals recover the car', 2); lapRecovered = true;
 }
 
 // ------------------------------------------------------------------ HUD
@@ -370,27 +373,6 @@ function traceLap() {
     T.curTrace = []; T.curLap = T.lap;
   }
   if (T.curTrace[i] == null) T.curTrace[i] = world.time - T.lapStart;
-}
-
-function drawTelemetry(dt) {
-  tele.t += dt; if (tele.t < 1 / 30) return; tele.t = 0;
-  const c = player;
-  tele.buf.push([c.ctrl.throttle, c.ctrl.brake, c.ctrl.steer, c.rpm / ((c.def.engine.redline || 9500) + 1000), Math.min(1, c.speed / 85), c.accBody.z / 9.81 / 1.6]);
-  if (tele.buf.length > 300) tele.buf.shift();
-  const cv = $('tele'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
-  g.clearRect(0, 0, W, H); g.font = '12px Oswald, sans-serif';
-  const series = [[0, '#6c6', 'THR', 0, 1], [1, '#e55', 'BRK', 0, 1], [3, '#eb4', 'RPM', 0, 1], [4, '#7bf', 'SPD', 0, 1]];
-  for (const [k, col, lab] of series) { g.strokeStyle = col; g.beginPath(); tele.buf.forEach((v, i) => { const x = i, y = H - 70 - v[k] * 100; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); }
-  // tyre slip / load readout
-  g.fillStyle = '#ddd'; g.fillText('THR  BRK  RPM  SPD', 6, 14);
-  c.wheels.forEach((w, i) => {
-    const x = 8 + (i % 2) * 150, y = H - 52 + Math.floor(i / 2) * 26;
-    g.fillStyle = '#aaa'; g.fillText(`${['FL', 'FR', 'RL', 'RR'][i]} ${(w.Fz / 1000).toFixed(2)}kN  sa ${(Math.atan(w.st.tanA) * 57.3).toFixed(1)}°  sr ${(w.st.kappa * 100).toFixed(0)}%  ${w.st.tTread.toFixed(0)}°`, x, y);
-  });
-  const ay = c.accBody.z / 9.81, ax = c.accBody.x / 9.81;
-  g.strokeStyle = '#555'; g.beginPath(); g.arc(W - 30, 30, 22, 0, 7); g.stroke();
-  g.fillStyle = '#fff'; g.beginPath(); g.arc(W - 30 + ay * 14, 30 - ax * 14, 3, 0, 7); g.fill();
-  g.fillText(`${Math.hypot(ax, ay).toFixed(2)} g`, W - 58, 66);
 }
 
 function showResults() {
@@ -521,7 +503,16 @@ function loop(now) {
   for (const ev of world.events) {
     if (ev.type === 'start') { message('GO!', 1.5); if (audio.ready) audio.announce(); startedAt = simTime; }
     else if (ev.type === 'best' && ev.car === player) message('Best lap ' + fmt(ev.time), 3);
-    else if (ev.type === 'lap' && ev.car === player && world.mode === 'race' && player.timing.lap === world.raceLaps) message('Last lap', 2);
+    else if (ev.type === 'lap' && ev.car === player) {
+      // every lap you complete is kept (ui/laptimes.js); a standing-start lap and a lap with a recovery are marked
+      const T = player.timing, flags = [];
+      if (world.mode === 'race' && T.laps.length === 1) flags.push('start');
+      if (lapRecovered) flags.push('rec');
+      const r = lapTimes.record(player.def.id, { t: ev.time, s: T.sectors.slice(0, 3), mode: world.mode, flags });
+      lapRecovered = false;
+      if (r.pb) message(r.prev ? `New personal best ${fmt(ev.time)} (−${(r.prev.t - ev.time).toFixed(2)}s)` : `First saved lap ${fmt(ev.time)}`, 3.5);
+      else if (world.mode === 'race' && T.lap === world.raceLaps) message('Last lap', 2);
+    }
     else if (ev.type === 'finish' && ev.car === player) { message('Chequered flag!', 4); }
     else if (ev.type === 'finish' && world.finishOrder.length === 1) { note(`${ev.car.name} wins — chequered flag`); message('Chequered flag is out — take it next time past the line', 4); }
     if (ev.type === 'finish') flagUntil = Math.max(flagUntil, simTime + (ev.car === player ? 6 : world.finishOrder.length === 1 ? 8 : 3));
@@ -569,16 +560,17 @@ function loop(now) {
     mirrorCam.quaternion.copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2));
     mirrorCam.updateMatrixWorld();
     cockpit.group.visible = false; const hv = playerVis.helmet.visible; playerVis.helmet.visible = false;
+    for (const m of playerVis.mirrors) m.visible = false;   // the glass must not draw into its own picture
     const sm = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
     renderer.setRenderTarget(mirrorRT); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null);
     renderer.shadowMap.autoUpdate = sm; cockpit.group.visible = rig.view === 'cockpit'; playerVis.helmet.visible = hv;
+    for (const m of playerVis.mirrors) m.visible = true;
   }
   renderer.render(scene, camera);
   starterPanel(dt);
   if (audio.ready) audio.update(dt, camera, rig.vel, player, watch ? 'tv' : rig.view, world, crowd.zones, structures.pa);   // watching a rival: your engine is heard from outside
   tuner.update();
   if (hudOn) updateHUD(dt);
-  if (teleOn) drawTelemetry(dt);
 }
 
 buildMenu();

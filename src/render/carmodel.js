@@ -325,10 +325,12 @@ function buildLotusCar(car, livery, lod) {
       upper.castShadow = fore.castShadow = true; src.add(upper, fore);
       return { S, E0, wrist, L1: S.distanceTo(E0), L2: E0.distanceTo(W0), upper, fore };
     });
-    // mirror glass (the render target is applied by the caller)
+    // mirror glass (the render target is applied by the caller): a disc filling the model's own 86 mm round glass,
+    // which is hidden (it sits in the same plane, so the two would fight)
+    src.traverse(o => { if (o.isMesh && o.material && o.material.name === 'L49_Mirror') o.visible = false; });
     for (const s of [1, -1]) {
-      const g = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), new THREE.MeshBasicMaterial({ color: 0x8a8a8a }));
-      g.scale.set(0.043, 0.066, 1); g.rotation.y = Math.PI; g.position.set(s * 0.3, 0.612, 0.3074); src.add(g); vis.mirrors.push(g);
+      const g = new THREE.Mesh(new THREE.CircleGeometry(0.5, 32), new THREE.MeshBasicMaterial({ color: 0x8a8a8a }));
+      g.scale.set(0.086, 0.086, 1); g.rotation.y = Math.PI; g.position.set(s * 0.3, 0.6125, 0.3078); src.add(g); vis.mirrors.push(g);
     }
   }
   // soft contact shadow under the car and darker tyre patches: grounds the car where the sun's shadow map is too coarse
@@ -368,7 +370,7 @@ function buildFerrariCar(car, livery, lod) {
     vis.arms = arms;
     for (const p of F.mirrors) {
       const g = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), new THREE.MeshBasicMaterial({ color: 0x8a8a8a }));
-      g.scale.set(0.094, 0.06, 1); g.rotation.y = Math.PI; g.position.copy(p).add(new THREE.Vector3(0, 0, -0.002)); src.add(g); vis.mirrors.push(g);
+      g.scale.set(0.103, 0.071, 1); g.rotation.y = Math.PI; g.position.copy(p).add(new THREE.Vector3(0, 0, -0.002)); src.add(g); vis.mirrors.push(g);   // fills the 104 x 72 mm chrome head
     }
   }
   vis.shadow = new THREE.Mesh(contactGeo(), contactMat().clone());

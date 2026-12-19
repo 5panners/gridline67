@@ -1,10 +1,10 @@
-// Silverstone Grand Prix circuit, 1952–1974 configuration (as raced in the 1967 British GP).
+// Silverwood Grand Prix circuit, 1952–1974 configuration (as raced in the 1967 British GP).
 // 2.927 miles / 4.711 km, run clockwise around the WWII airfield perimeter road.
 // The layout is described as a curvature program (straights and constant-radius arcs with
 // clothoid transitions) and closed numerically by the track builder. Positive angle = right hand.
 export default {
   id: 'silverstone1967',
-  name: 'Silverstone',
+  name: 'Silverwood',
   subtitle: 'Grand Prix Circuit · 1967',
   country: 'GB',
   length: 4711,
@@ -36,7 +36,7 @@ export default {
     { len: 190 },                                   // 16 Woodcote exit -> start line
   ],
   sectors: [{ after: 'Becketts', extra: 80 }, { after: 'Club', extra: 60 }],
-  // Elevation program: Silverstone is a plateau with only a few metres of relief.
+  // Elevation program: Silverwood is a plateau with only a few metres of relief.
   elevation: [ { amp: 2.2, phase: 0.3 }, { amp: 0.8, phase: 1.1 }, { amp: 0.12, phase: 2.0 } ],
   // Where the run-off ends and earth banks / fences begin (distance from centreline, m)
   boundary: 32,

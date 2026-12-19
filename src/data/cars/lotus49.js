@@ -52,7 +52,7 @@ export default {
     sound: { type: 'v8flat', cylinders: 8, recording: 'dfv', pipeLen: [0.86, 0.86], intake: 0.5, mech: 0.35, rasp: 0.8 },
   },
   gearbox: {
-    // ZF 5DS12 ratios as typically fitted for Silverstone; final drive in crownwheel
+    // ZF 5DS12 ratios as typically fitted for Silverwood; final drive in crownwheel
     ratios: [-2.9, 0, 2.86, 2.08, 1.64, 1.32, 1.11], // R, N, 1..5
     final: 3.70, efficiency: 0.93, shiftTime: 0.16, type: 'H', clutchTorque: 620,
   },

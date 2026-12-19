@@ -277,13 +277,13 @@ export class AudioSystem {
     }
     const sv = Math.min(1, v / 15);
     const T = (p, val, tc = 0.05) => p.setTargetAtTime(this.muted ? 0 : val, now, tc);
-    const hl = Math.min(1.0, lat * 0.8) * sv * ext, hl2 = Math.min(0.45, lat * 0.32) * sv * ext;
+    const hl = Math.min(1.9, lat * 1.5) * sv * ext, hl2 = Math.min(0.85, lat * 0.6) * sv * ext;   // ~6 dB up on the first pass
     T(this.squeal.g.gain, hl); T(this.squeal.depth.gain, hl * 0.5);
     T(this.squeal2.g.gain, hl2); T(this.squeal2.depth.gain, hl2 * 0.6);
     const fh = 640 + Math.min(650, slideV * 32);
     this.squeal.f.frequency.setTargetAtTime(fh, now, 0.08); this.squeal.f2.frequency.setTargetAtTime(fh, now, 0.08);
     this.squeal2.f.frequency.setTargetAtTime(fh * 1.62, now, 0.08);
-    const sk = Math.min(0.55, lock * 0.3) * Math.min(1, v / 6) * ext;
+    const sk = Math.min(1.0, lock * 0.55) * Math.min(1, v / 6) * ext;
     T(this.skid.g.gain, sk); T(this.skid.depth.gain, sk * 0.55);
     const fs = 300 + Math.min(420, v * 7); this.skid.f.frequency.setTargetAtTime(fs, now, 0.1); this.skid.f2.frequency.setTargetAtTime(fs * 1.05, now, 0.1);
     T(this.wind.g.gain, Math.min(0.6, (v / 80) ** 2 * 0.5) * (cock ? 1 : 0.35));

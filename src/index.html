@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gridline — Grand Prix 1967</title>
-<meta name="claude:search" content="Gridline is a Formula 1 racing simulator built for the browser, starting with a Lotus 49 at the 1967 British Grand Prix at Silverstone. Drive from the cockpit with a detailed tyre and chassis physics model, synthesised Cosworth V8 sound, crowds, hoardings and period airfield scenery. Practice hot laps or race against AI opponents using keyboard, gamepad or steering wheel.">
+<meta name="claude:search" content="Gridline is a Formula 1 racing simulator built for the browser, starting with a Lotus 49 at the 1967 British Grand Prix at Silverwood. Drive from the cockpit with a detailed tyre and chassis physics model, synthesised Cosworth V8 sound, crowds, hoardings and period airfield scenery. Practice hot laps or race against AI opponents using keyboard, gamepad or steering wheel.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@400;600;700&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -96,7 +96,6 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
 .blink{animation:blink .5s steps(1) 10}@keyframes blink{50%{opacity:.15}}
 #standings .hb{flex:none;width:36px;height:6px;background:#ffffff26;border-radius:3px;overflow:hidden}
 #standings .hb b{display:block;height:100%;border-radius:3px}
-#tele{position:absolute;left:16px;bottom:16px;background:#000c}
 #help{position:absolute;left:16px;bottom:16px;font:500 13px "Josefin Sans";opacity:.75;background:#0007;padding:6px 10px}
 #pause{position:fixed;inset:0;background:#0b2a1acc;display:grid;place-items:center;z-index:10}
 #pause .box{background:var(--green);padding:28px;display:flex;flex-direction:column;gap:12px;min-width:280px;border-top:6px solid var(--red)}
@@ -116,18 +115,18 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
     <img class="hero" id="hero" src="__POSTER__" alt="" data-ferrari312="__ASSET_poster-ferrari312.jpg__">
     <div class="grain"></div>
     <div class="stamp"><div class="kick">The Grand Prix simulation · 1960 – 2026</div><h1>Gridline</h1></div>
-    <div class="caption"><span class="no" id="posterNo">5</span><div><b>British Grand Prix</b><br>Silverstone · 15 July 1967 · 80 laps</div></div>
+    <div class="caption"><span class="no" id="posterNo">5</span><div><b>British Grand Prix</b><br>Silverwood · 15 July 1967 · 80 laps</div></div>
   </div>
   <div id="panel">
-    <h2>British Grand Prix · Silverstone 1967</h2>
+    <h2>British Grand Prix · Silverwood 1967</h2>
     <p class="lede" id="lede">The 2.927-mile airfield circuit, flat-out from Woodcote to Copse, with 120,000 people on the banks. A Cosworth V8 behind your shoulders and cross-ply tyres that warn you before they let go.</p>
     <div><p class="label">Season</p><div class="eras" id="eras"></div></div>
     <div><p class="label" id="carLabel">Your car</p><div class="cars" id="cars" role="radiogroup" aria-labelledby="carLabel">
       <button class="carpick" role="radio" aria-checked="true" data-car="lotus49"><img src="__ASSET_thumb-lotus49.jpg__" alt=""><span class="t"><b>Lotus 49</b><span>Cosworth DFV V8 · 408 bhp · 501 kg</span><em>Light and torquey — hits hard at 6,500 rpm</em></span></button>
       <button class="carpick" role="radio" aria-checked="false" data-car="ferrari312"><img src="__ASSET_thumb-ferrari312.jpg__" alt=""><span class="t"><b>Ferrari 312/67</b><span>Tipo 242 V12 · ~390 bhp · 540 kg</span><em>Screams to 10,800 rpm — softer low down</em></span></button>
     </div><input type="hidden" id="car" value="lotus49"></div>
-    <div class="card"><div><b>Silverstone GP</b><span>4.711 km · clockwise · 8 corners · lap record ~1:27</span></div></div>
-    <div class="row"><button class="go" id="start">Start engine</button><span id="note" style="font-size:14px;opacity:.75">Best with headphones. Runs entirely in your browser.</span></div>
+    <div class="card"><div><b>Silverwood GP</b><span>4.711 km · clockwise · 8 corners · lap record ~1:27</span></div></div>
+    <div class="row"><button class="go" id="start">Start engine</button><button class="go alt" id="lapsBtn">Lap times</button><span id="note" style="font-size:14px;opacity:.75">Best with headphones. Runs entirely in your browser.</span></div>
     <div class="opts">
       <label>Session<select id="mode"><option value="practice">Practice — hot laps</option><option value="race">Race — standing start</option></select></label>
       <label>Opponents<select id="ai"><option>0</option><option>3</option><option selected>7</option><option>10</option><option>15</option><option>20</option></select></label>
@@ -150,7 +149,7 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
         <kbd>E / X</kbd><span>Shift up</span><kbd>Q / Z</kbd><span>Shift down</span><kbd>Space</kbd><span>Clutch</span>
         <kbd>C or 1–5</kbd><span>Cameras: cockpit, roll-hoop, chase, TV, helicopter</span><kbd>B · , .</kbd><span>Look back · left · right</span>
         <kbd>I</kbd><span>Starter motor (after a stall)</span><kbd>R</kbd><span>Marshals recover the car</span>
-        <kbd>T</kbd><span>Telemetry</span><kbd>H</kbd><span>HUD</span><kbd>M</kbd><span>Mute</span><kbd>Esc</kbd><span>Pause</span>
+        <kbd>H</kbd><span>HUD</span><kbd>M</kbd><span>Mute</span><kbd>Esc</kbd><span>Pause</span>
       </div>
       <p class="label" style="margin-top:12px">Gamepad: left stick, RT/LT, A/RB up, X/LB down. Wheel: press a button below, then move that control.</p>
       <div class="row"><button class="small" data-learn="steer">Steering</button><button class="small" data-learn="throttle">Throttle</button><button class="small" data-learn="brake">Brake</button><button class="small" data-learn="clutch">Clutch</button><button class="small" data-learn="up">Shift up</button><button class="small" data-learn="down">Shift down</button></div>
@@ -159,17 +158,16 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
     </details>
   </div>
 </div>
-<div id="loading" class="hidden"><div style="text-align:center"><div style="font:700 28px Oswald">Building Silverstone…</div><div id="loadTxt" style="opacity:.8;margin-top:6px">Surveying the airfield</div><div class="bar"><i id="loadBar"></i></div></div></div>
+<div id="loading" class="hidden"><div style="text-align:center"><div style="font:700 28px Oswald">Building Silverwood…</div><div id="loadTxt" style="opacity:.8;margin-top:6px">Surveying the airfield</div><div class="bar"><i id="loadBar"></i></div></div></div>
 <div id="hud" class="hidden">
   <div id="board"></div>
   <div id="standings" class="hidden"><div id="standRows"></div><div id="notes"></div></div>
   <div id="starterCam" class="hidden"><span id="starterCap"></span></div>
   <div id="inst"><div><small>GEAR</small><div class="g" id="gear">N</div></div><div><small id="unitL">MPH</small><div class="v" id="spd">0</div><div id="rpmbar"><i id="rpmI"></i></div><small id="rpmT">0 rpm</small></div><div><small>TYRES</small><div id="tyres"><b></b><b></b><b></b><b></b></div></div></div>
   <div id="msg"></div>
-  <canvas id="tele" width="300" height="190" class="hidden"></canvas>
-  <div id="help">C camera · V watch other cars · B mirrors · T telemetry · R recover · N sound · G car setup · J bot diagnostics · Esc pause</div>
+  <div id="help">C camera · V watch other cars · B mirrors · R recover · N sound · G car setup · J bot diagnostics · Esc pause</div>
 </div>
-<div id="pause" class="hidden"><div class="box"><div style="font:700 28px Oswald;text-transform:uppercase">Paused</div><button class="go" id="resume">Resume</button><button class="go alt" id="pauseTuner">Engine sound tuner</button><button class="go alt" id="pauseMix">Audio levels</button><button class="go alt" id="pauseSetup">Car setup</button><button class="go alt" id="restart">Restart session</button><button class="go alt" id="quit">Back to programme</button></div></div>
+<div id="pause" class="hidden"><div class="box"><div style="font:700 28px Oswald;text-transform:uppercase">Paused</div><button class="go" id="resume">Resume</button><button class="go alt" id="pauseTuner">Engine sound tuner</button><button class="go alt" id="pauseMix">Audio levels</button><button class="go alt" id="pauseSetup">Car setup</button><button class="go alt" id="pauseLaps">Lap times</button><button class="go alt" id="restart">Restart session</button><button class="go alt" id="quit">Back to programme</button></div></div>
 <div id="results" class="hidden"><div class="box"><div style="font:700 28px Oswald;text-transform:uppercase;margin-bottom:10px">Provisional result</div><table id="resTable"></table><div class="row" style="margin-top:16px"><button class="go" id="resAgain">Race again</button><button class="go alt" id="resMenu">Programme</button></div></div></div>
 <div id="buildNo">__BUILD__</div>
 <script>/*__BUNDLE__*/</script>

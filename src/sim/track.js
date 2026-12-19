@@ -107,7 +107,7 @@ export class Track {
     // centre the circuit on the origin
     let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += this.x[i]; cz += this.z[i]; }
     cx /= n; cz /= n; for (let i = 0; i < n; i++) { this.x[i] -= cx; this.z[i] -= cz; }
-    // elevation: the road follows a gentle global terrain (Silverstone plateau), smoothed along s
+    // elevation: the road follows a gentle global terrain (Silverwood plateau), smoothed along s
     const raw = new Float64Array(n);
     for (let i = 0; i < n; i++) raw[i] = this.terrain(this.x[i], this.z[i]);
     const win = 40;
