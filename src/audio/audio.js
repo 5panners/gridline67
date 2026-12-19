@@ -267,12 +267,12 @@ export class AudioSystem {
     let lat = 0, lock = 0, grassAmt = 0, slideV = 0;
     for (const w of c.wheels) {
       if (w.Fz <= 0) continue;
-      const ld = Math.min(1.5, w.Fz / 2000), hard = (w.surf ?? 0) === 0 || w.surf === 2;
+      const ld = Math.min(1.5, w.Fz / 2000), hard = (w.surf ?? 0) === 0 || w.surf === 2;   // tarmac or the concrete pit lane: grass and banks don't squeal
       const k = Math.abs(w.st.kappa);
       // cornering: tyre approaching and passing its peak starts to sing, then howls as it slides
-      const l = Math.max(0, w.rho - 0.85) * (k < 0.2 ? 1 : 0.4) * ld * (hard ? 1 : 0.08);
+      const l = Math.max(0, w.rho - 0.85) * (k < 0.2 ? 1 : 0.4) * ld * (hard ? 1 : 0);
       lat += l; slideV = Math.max(slideV, Math.abs(w.st.tanA || 0) * v);
-      if (k > 0.2) lock += Math.min(1.5, (k - 0.2) / 0.3) * ld * (hard ? 1 : 0.15);
+      if (k > 0.2) lock += Math.min(1.5, (k - 0.2) / 0.3) * ld * (hard ? 1 : 0);
       if (w.surf === 1 || w.surf === 3) grassAmt += ld;
     }
     const sv = Math.min(1, v / 15);
