@@ -67,8 +67,17 @@ export class AudioSystem {
 
   async start() {
     const AC = window.AudioContext || window.webkitAudioContext;
-    const ctx = this.ctx = new AC({ latencyHint: 'interactive' });
+    // 'balanced' rather than 'interactive': a slightly bigger output buffer (a few ms more latency) so a busy frame or
+    // a hiccup on the audio thread doesn't run it dry, which is heard as the sound cutting out
+    const ctx = this.ctx = new AC({ latencyHint: 'balanced' });
     if (ctx.state !== 'running') await ctx.resume().catch(() => {});
+    // if the browser stops the audio while we want it running (device change, another app or tab taking the output,
+    // the OS interrupting it), start it again; when that needs a user gesture, the next click or key does it
+    this.wantRun = true;
+    const kick = () => { if (this.wantRun && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); };
+    ctx.addEventListener('statechange', () => { if (this.wantRun && ctx.state !== 'running') setTimeout(kick, 250); });
+    for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, kick, true);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); });
     this.master = ctx.createGain(); this.master.gain.value = 0.9;
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.25;
     this.master.connect(comp); comp.connect(ctx.destination);
@@ -386,5 +395,5 @@ export class AudioSystem {
   }
   announce() { /* commentator removed */ }
   setMuted(m) { this.muted = m; }
-  suspend() { this.ctx && this.ctx.suspend(); } resume() { this.ctx && this.ctx.resume(); }
+  suspend() { this.wantRun = false; this.ctx && this.ctx.suspend(); } resume() { this.wantRun = true; this.ctx && this.ctx.resume(); }
 }
