@@ -38,7 +38,26 @@ const CSS = `
 `;
 const STATE_COL = { braking: '#ff5a3c', following: '#ff5a3c', overtaking: '#3dd6ff', 'side by side': '#ffc23d', 'traction limit': '#ffc23d', 'full throttle': '#3ddc6e', cornering: '#3dd6ff', retiring: '#9aa3a8', stuck: '#9aa3a8' };
 
+// Settings are kept between sessions (localStorage), per driver name: only the sliders moved away from that
+// driver's own values, plus the learning / stopping-check switches; and the panel's own options and chosen bot.
+const LS = 'gridline.botdiag.v1';
+const loadStore = () => { try { const o = JSON.parse(localStorage.getItem(LS)); if (o && o.bots) return o; } catch {} return { ui: {}, bots: {} }; };
+
 export function buildBotDiag({ setWatch, message }) {
+  const store = loadStore(); store.ui = store.ui || {};
+  let saveT = 0;
+  const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(LS, JSON.stringify(store)); } catch {} }, 300); };
+  const remember = (d) => {
+    const o = {}; for (const [k, , , , step] of AI_PARAMS) if (Math.abs(d.p[k] - d.base[k]) > step / 2) o[k] = d.p[k];
+    const e = {}; if (Object.keys(o).length) e.p = o; if (d.stopCheck === true) e.stopCheck = true; if (d.learning === false) e.learning = false;
+    if (Object.keys(e).length) store.bots[d.car.name] = e; else delete store.bots[d.car.name];
+    save();
+  };
+  const restore = (d) => {
+    const e = store.bots[d.car.name]; if (!e) return;
+    if (e.p) d.setParams(e.p); if (e.stopCheck) d.stopCheck = true; if (e.learning === false) d.learning = false;
+  };
+  const targets = () => ($('bdAll').checked ? drivers() : [cur()].filter(Boolean));
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const panel = document.createElement('div'); panel.id = 'bdPanel'; panel.className = 'hidden';
   panel.innerHTML = `<header><h2>Bot diagnostics</h2>
@@ -46,6 +65,7 @@ export function buildBotDiag({ setWatch, message }) {
     <div class="row"><label><input type="checkbox" id="bdFollow" checked>Camera follows bot</label><label><input type="checkbox" id="bdAll">Apply to all bots</label></div>
     <div class="row"><label><input type="checkbox" id="bdLearn" checked>Learning (backs off where it slid)</label></div>
     <div class="row"><label><input type="checkbox" id="bdStop">Stopping-distance check (brakes for slower cars ahead)</label></div></header>
+    <div class="row help" style="opacity:.55;font-size:11px">Changes are saved for each driver and kept for next time.</div>
     <div class="list" id="bdList"></div>
     <div class="btns"><button id="bdReset">Reset this bot</button><button id="bdUnlearn">Forget learning</button><button id="bdCopy">Copy settings</button><button class="primary" id="bdHide">Hide panel (J)</button></div>`;
   document.body.appendChild(panel);
@@ -66,8 +86,7 @@ export function buildBotDiag({ setWatch, message }) {
     const inp = row.querySelector('input'), out = row.querySelector('span'); blurAfter(inp);
     inp.addEventListener('input', () => {
       const v = parseFloat(inp.value); out.textContent = fmt(v, step);
-      const targets = $('bdAll').checked ? drivers() : [cur()].filter(Boolean);
-      for (const d of targets) d.setParams({ [k]: v });
+      for (const d of targets()) { d.setParams({ [k]: v }); remember(d); }
       out.classList.toggle('changed', cur() && Math.abs(v - cur().base[k]) > step / 2);
     });
     inp.addEventListener('dblclick', () => { const d = cur(); if (!d) return; inp.value = d.base[k]; inp.dispatchEvent(new Event('input')); });
@@ -91,16 +110,19 @@ export function buildBotDiag({ setWatch, message }) {
     const d = ds[idx]; d.diag = { rel: [], lo: -1e9, hi: 1e9 };
     $('bdSel').value = idx; syncSliders();
     if ($('bdFollow').checked) setWatch(d.car);
+    store.ui.sel = d.car.name; save();
   };
+  if (store.ui.follow === false) $('bdFollow').checked = false;
+  if (store.ui.all === true) $('bdAll').checked = true;
   $('bdSel').addEventListener('change', (e) => { select(parseInt(e.target.value, 10)); e.target.blur(); });
   $('bdPrev').addEventListener('click', (e) => { select(idx - 1); e.target.blur(); });
   $('bdNext').addEventListener('click', (e) => { select(idx + 1); e.target.blur(); });
-  $('bdFollow').addEventListener('change', (e) => { const d = cur(); setWatch(e.target.checked && d ? d.car : null); e.target.blur(); });
-  blurAfter($('bdAll'));
-  $('bdLearn').addEventListener('change', (e) => { const on = e.target.checked; for (const d of $('bdAll').checked ? drivers() : [cur()].filter(Boolean)) d.learning = on; e.target.blur(); });
-  $('bdStop').addEventListener('change', (e) => { const on = e.target.checked; for (const d of $('bdAll').checked ? drivers() : [cur()].filter(Boolean)) d.stopCheck = on; e.target.blur(); message(on ? 'Stopping-distance check on' : 'Stopping-distance check off: bots only keep a time gap', 2); });
-  $('bdReset').addEventListener('click', (e) => { for (const d of $('bdAll').checked ? drivers() : [cur()].filter(Boolean)) { d.setParams(d.base); d.stopCheck = false; d.learning = true; } syncSliders(); e.target.blur(); });
-  $('bdUnlearn').addEventListener('click', (e) => { for (const d of $('bdAll').checked ? drivers() : [cur()].filter(Boolean)) d.resetLearning(); e.target.blur(); message('Learned corner confidence cleared', 1.5); });
+  $('bdFollow').addEventListener('change', (e) => { const d = cur(); setWatch(e.target.checked && d ? d.car : null); store.ui.follow = e.target.checked; save(); e.target.blur(); });
+  $('bdAll').addEventListener('change', (e) => { store.ui.all = e.target.checked; save(); e.target.blur(); });
+  $('bdLearn').addEventListener('change', (e) => { const on = e.target.checked; for (const d of targets()) { d.learning = on; remember(d); } e.target.blur(); });
+  $('bdStop').addEventListener('change', (e) => { const on = e.target.checked; for (const d of targets()) { d.stopCheck = on; remember(d); } e.target.blur(); message(on ? 'Stopping-distance check on' : 'Stopping-distance check off: bots only keep a time gap', 2); });
+  $('bdReset').addEventListener('click', (e) => { for (const d of targets()) { d.setParams(d.base); d.stopCheck = false; d.learning = true; remember(d); } syncSliders(); e.target.blur(); });
+  $('bdUnlearn').addEventListener('click', (e) => { for (const d of targets()) d.resetLearning(); e.target.blur(); message('Learned corner confidence cleared', 1.5); });
   $('bdCopy').addEventListener('click', (e) => {
     const d = cur(); if (!d) return; const o = {}; for (const [k, , , , step] of AI_PARAMS) o[k] = +d.p[k].toFixed(step < 0.01 ? 3 : 2);
     navigator.clipboard && navigator.clipboard.writeText(JSON.stringify(o)); message('Bot settings copied', 1.5); e.target.blur();
@@ -157,7 +179,8 @@ export function buildBotDiag({ setWatch, message }) {
     /** new session: the overlay lives in the scene, the drivers in the world */
     attach(sc, w) {
       if (sc !== scene) { scene = sc; overlay = new BotDiagOverlay(sc); }
-      world = w; idx = 0; if (mode > 0) { fillSelect(); select(0); }
+      world = w; for (const d of drivers()) restore(d);
+      idx = Math.max(0, drivers().findIndex(d => d.car.name === store.ui.sel)); if (mode > 0) { fillSelect(); select(idx); }
     },
     detach() { if (mode) setMode(0); world = null; },
     toggle() { setMode((mode + 1) % 3); },
