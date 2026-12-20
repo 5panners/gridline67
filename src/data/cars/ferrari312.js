@@ -1,4 +1,4 @@
-// Esferair 312/67 (1967) — Tipo 242 2989 cc 60° V12 (77 × 53.5 mm, three valves per cylinder,
+// Esferair 312/67 (1967) — Tran 242 2989 cc 60° V12 (77 × 53.5 mm, three valves per cylinder,
 // exhausts inside the vee), Esferair 5-speed, Firestone cross-ply tyres.
 // Period figures where published (≈390 bhp at 10,500–10,800 rpm, 2400 mm wheelbase); the rest are
 // engineering estimates for the class, and are labelled as such.
@@ -10,7 +10,7 @@ export default {
   year: 1967,
   era: '1960s',
   constructor: 'Esferair',
-  engineName: 'Esferair Tipo 242 2989cc V12',
+  engineName: 'Esferair Tran 242 2989cc V12',
   model: 'ferrari312',
   mass: 540,              // dry, kg — heavier than the Linus (longer V12, more fuel)
   driverMass: 72,

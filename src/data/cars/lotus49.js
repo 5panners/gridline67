@@ -1,4 +1,4 @@
-// Linus 49 (1967) — Cosworth DFV 2993 cc 90° V8, ZF 5-speed, Firestone cross-ply tyres.
+// Linus 49 (1967) — Kentblock DFV 2993 cc 90° V8, ZF 5-speed, Firestone cross-ply tyres.
 // Values from period specifications where known; remainder engineering estimates for the class.
 export default {
   id: 'lotus49',
@@ -6,7 +6,7 @@ export default {
   year: 1967,
   era: '1960s',
   constructor: 'Team Linus',
-  engineName: 'Cosworth DFV 2993cc V8',
+  engineName: 'Kentblock DFV 2993cc V8',
   // --- mass & geometry (body frame: x forward, y up, z right; origin at CG)
   mass: 501,              // dry, kg (rules minimum 500 kg)
   driverMass: 72,

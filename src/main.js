@@ -55,10 +55,10 @@ function buildMenu() {
   for (const k of ['car', 'mode', 'ai', 'laps', 'quality', 'units', 'fuel', 'wheelRange', 'steerCalm', 'failRate']) $(k).value = prefs[k];
   // car picker: cards act as a radio group; choosing one updates the specs, description and poster
   const CAR_TEXT = {
-    lotus49: { no: '5', spec: 'Cosworth DFV 2,993 cc V8 · 408 bhp · 501 kg · ZF 5-speed', lede: 'A Cosworth V8 behind your shoulders and cross-ply tyres that warn you before they let go.' },
-    ferrari312: { no: '8', spec: 'Tipo 242 2,989 cc 60° V12 · ~390 bhp · 540 kg · Esferair 5-speed', lede: 'A 60° V12 screaming to 10,800 rpm behind you and cross-ply tyres that warn you before they let go.' },
+    lotus49: { no: '5', spec: 'Kentblock DFV 2,993 cc V8 · 408 bhp · 501 kg · ZF 5-speed', lede: 'A Kentblock V8 behind your shoulders and cross-ply tyres that warn you before they let go.' },
+    ferrari312: { no: '8', spec: 'Tran 242 2,989 cc 60° V12 · ~390 bhp · 540 kg · Esferair 5-speed', lede: 'A 60° V12 screaming to 10,800 rpm behind you and cross-ply tyres that warn you before they let go.' },
   };
-  const hero = $('hero'), heroSrc = { lotus49: hero.src, ferrari312: hero.dataset.ferrari312 }, ledeBase = $('lede').textContent.replace(/A Cosworth V8.*$/, '');
+  const hero = $('hero'), heroSrc = { lotus49: hero.src, ferrari312: hero.dataset.ferrari312 }, ledeBase = $('lede').textContent.replace(/A Kentblock V8.*$/, '');
   const picks = [...document.querySelectorAll('.carpick')];
   const pickCar = (id, focus) => {
     if (!CARS[id]) id = 'lotus49';
@@ -142,7 +142,7 @@ async function buildWorld(Q) {
   starter = new Starter(scene, track);
   await progress(0.82, 'Seating 120,000 spectators');
   crowd.build(scene);
-  await progress(0.9, 'Warming the Cosworth');
+  await progress(0.9, 'Warming the Kentblock');
   await loadCarModel(renderer);
   skids = new SkidMarks(scene); smoke = new TyreSmoke(scene); oilSmoke = new TyreSmoke(scene, { color: [0.045, 0.04, 0.036], alpha: 1.9, life: 1.7 }); debris = new Debris(scene);
   rig = new CameraRig(camera, track);

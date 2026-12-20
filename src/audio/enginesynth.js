@@ -3,7 +3,7 @@
 // primary pipe (modelled as a damped waveguide), banks merge, induction & mechanical layers added.
 // Every voicing parameter is live-tunable (see TUNE_PARAMS and the in-game engine sound panel).
 
-// name, label, min, max, step, default, unit/help. Defaults voice a deep, hard-edged Cosworth DFV.
+// name, label, min, max, step, default, unit/help. Defaults voice a deep, hard-edged Kentblock DFV.
 export const TUNE_PARAMS = [
   ['volume', 'Engine volume', 0, 2, 0.01, 1.0, ''],
   ['sample', 'Real recording mix', 0, 1, 0.01, 1.0, 'blend of the real DFV recording over the synth'],

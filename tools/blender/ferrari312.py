@@ -350,7 +350,7 @@ make('F312_MirrorStalks', stl, 'black', ROOT)
 # nose top: two dark radiator outlets, laid on the surface once the tub is evaluated (see finish)
 VENTS = [(s * 0.135, 1.45, s * 0.45) for s in (1, -1)]
 
-# =================================================================== engine: Tipo 242 60° V12, injection outboard, exhausts in the vee
+# =================================================================== engine: Tran 242 60° V12, injection outboard, exhausts in the vee
 E0, E1 = -0.42, -1.0; EC, EL = (E0 + E1) / 2, E0 - E1
 eng = Mesh(); alu = Mesh(); cams = Mesh(); stk = Mesh(); caps = Mesh(); gb = Mesh(); red = Mesh()
 eng.add(*box(0.27, 0.20, EL), T(0, 0.33, EC))
