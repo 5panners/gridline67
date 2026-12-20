@@ -12,6 +12,8 @@ const html = readFileSync('src/index.html', 'utf8').replace('__POSTER__', () => 
   .replace('__BUILD__', buildTag)
   .replace('<script>/*__BUNDLE__*/</script>', () => '<script>' + js + '</script>');
 mkdirSync('dist', { recursive: true }); writeFileSync('dist/index.html', html);
+// GitHub Pages copy (https://5panners.github.io/gridline67/): the playable game, committed with each change
+writeFileSync('docs/index.html', html);
 console.log(buildTag, 'dist/index.html', (html.length / 1024).toFixed(0), 'KiB');
 // studio viewer for model work (not part of the game)
 const v = await build({ entryPoints: ['src/tools/viewer.js'], bundle: true, loader: { '.glb': 'binary', '.webp': 'dataurl' }, minify: true, format: 'iife', write: false, target: 'es2020' });
