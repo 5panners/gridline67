@@ -178,6 +178,9 @@ function clearCars() {
 
 function startSession() {
   setup.close(); watch = null; lapRecovered = false;
+  // nothing carries over from the last session: driver aids, timers, held controls, the HUD's cached text
+  tcK = 1; autoShiftT = 0; lastAutoDir = 0; flipT = 0; hudAcc = 0; msgUntil = 0;
+  input.reset(); for (const k in hudCache) delete hudCache[k];
   clearCars(); if (skids) skids.clear(); if (smoke) smoke.clear(); if (oilSmoke) oilSmoke.clear(); if (debris) debris.clear(); startedAt = null; flagUntil = 0; if (starter) starter.set('idle'); if (propsFx && propsFx.bales) propsFx.bales.reset();
   const race = prefs.mode === 'race', nAI = parseInt(prefs.ai, 10);
   world = new World(track, { mode: prefs.mode, laps: parseInt(prefs.laps, 10) });

@@ -16,6 +16,8 @@ export class Input {
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
   }
+  /** a new session: nothing held, no queued presses, filtered controls back to rest */
+  reset() { this.keys.clear(); this.events.length = 0; this.steerK = 0; this.thrK = 0; this.brkK = 0; this.clK = 0; }
   load() { try { return JSON.parse(localStorage.getItem(LS)); } catch { return null; } }
   save() { try { localStorage.setItem(LS, JSON.stringify(this.map)); } catch {} }
   onKey(code) {
