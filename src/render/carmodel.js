@@ -1,4 +1,4 @@
-// Lotus 49 visual from the supplied glTF model. The player's car uses the full-detail model
+// Linus 49 visual from the supplied glTF model. The player's car uses the full-detail model
 // (textures, clearcoat paint, live steering wheel, arms, gauges, mirrors); rival cars share merged
 // geometry (a handful of draw calls each) with their own paint, helmet and number roundels.
 //
@@ -45,8 +45,8 @@ export async function loadCarModel(renderer) {
   return P;
 }
 
-// Give the Lotus driver the same open-face helmet and wraparound goggles as the Esferair driver: the modelled
-// helmet, face, scarf and goggles go, and the shared head is fitted to the Lotus helmet's size and place.
+// Give the Linus driver the same open-face helmet and wraparound goggles as the Esferair driver: the modelled
+// helmet, face, scarf and goggles go, and the shared head is fitted to the Linus helmet's size and place.
 // The goggle and strap meshes also hold harness parts lower down, so only their triangles above the
 // shoulders are dropped. Done once on the source scene, so the player's car and the merged rivals both get it.
 function swapLotusHead(scene) {
@@ -340,7 +340,7 @@ function buildLotusCar(car, livery, lod) {
   return vis;
 }
 
-// Procedural Esferair 312/67: same rig as the Lotus (model-space parts, pivots, IK arms, mirrors, contact shadow)
+// Procedural Esferair 312/67: same rig as the Linus (model-space parts, pivots, IK arms, mirrors, contact shadow)
 function buildFerrariCar(car, livery, lod) {
   const root = new THREE.Group();
   const model = new THREE.Group(); model.rotation.y = Math.PI / 2; root.add(model);

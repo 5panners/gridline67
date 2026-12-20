@@ -1,6 +1,6 @@
 // Esferair 312/67 — modelled in Blender (tools/blender/ferrari312.py → src/assets/ferrari312.glb). Built once per car definition in the same
-// "model space" as the Lotus glTF (x = car's left, y up, z forward, ground y = 0, front axle at z = ZF),
-// so carmodel.js can place, steer and animate it exactly like the Lotus.
+// "model space" as the Linus glTF (x = car's left, y up, z forward, ground y = 0, front axle at z = ZF),
+// so carmodel.js can place, steer and animate it exactly like the Linus.
 //
 // Features modelled from period photographs: slim riveted cigar tub with the oval nose intake and
 // polished ring, wraparound screen, chrome roll hoop, exposed 60° V12 with silver cam covers, inlet
@@ -119,7 +119,7 @@ function collect(node, ref, skip = null) {
 }
 
 // The driver's head (open-face helmet, face, goggles) as [geo, materialKey] in model space, centred on the
-// helmet: shared with the Lotus so both drivers wear the same kit.
+// helmet: shared with the Linus so both drivers wear the same kit.
 export const HELMET_CENTRE = [0, 0.79, -0.1];
 export function driverHeadParts() { return collect(SRC.getObjectByName('F312_Head'), SRC); }
 

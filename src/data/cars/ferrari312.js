@@ -12,7 +12,7 @@ export default {
   constructor: 'Esferair',
   engineName: 'Esferair Tipo 242 2989cc V12',
   model: 'ferrari312',
-  mass: 540,              // dry, kg — heavier than the Lotus (longer V12, more fuel)
+  mass: 540,              // dry, kg — heavier than the Linus (longer V12, more fuel)
   driverMass: 72,
   fuel: { capacity: 195, density: 0.74, x: -0.1, y: 0.02 },
   wheelbase: 2.4,
@@ -35,7 +35,7 @@ export default {
       [8000, 274], [8500, 284], [9000, 290], [9500, 289], [10000, 282], [10500, 266], [11000, 244], [11500, 210], [12000, 170]],
     pump: [11, 0.0034, 2.4e-7],
     sound: {
-      type: 'v12', cylinders: 12, recording: 'dfv',   // same real recording as the Lotus, re-voiced as a V12 below
+      type: 'v12', cylinders: 12, recording: 'dfv',   // same real recording as the Linus, re-voiced as a V12 below
       // V12 voicing: short primaries in the vee, twice the firing rate of the V8 — the high, smooth wail
       tune: { sample: 1, sampleLevel: 1, sampleLo: 3700, sampleRpm: 4170, sampleSmooth: 0.55, sampleHarm: 1.0, sampleWail: 6, sampleWailHz: 2600, sampleLowCut: 140,
         pipeLen: 0.6, collector: 0.45, reflect: 0.55, tone: 0.42, pulseWidth: 0.8, ring: 950, ringMix: 0.3,
