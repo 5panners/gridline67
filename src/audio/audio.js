@@ -182,6 +182,7 @@ export class AudioSystem {
         const behind = -(fx * -ux + fz * -uz); gain *= 0.8 + 0.35 * Math.max(0, behind);
       }
       v.doppler += (dop - v.doppler) * Math.min(1, dt * 8);
+      if (!Number.isFinite(v.doppler)) v.doppler = 1;   // never let a bad frame poison the smoothing (setTargetAtTime throws on NaN)
       const P = v.P; let rpm = c.rpm * v.doppler, load = c.engine.running ? Math.max(0, Math.min(1, c.engine.load)) : 0;
       if (v.isPlayer && this.demo) {
         const d = this.demo; d.t = (d.t + dt) % 7.5; const idle = c.def.engine.idle || 3000;

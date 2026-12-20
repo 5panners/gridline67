@@ -454,7 +454,7 @@ const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3();
 function loop(now) {
   requestAnimationFrame(loop);
   if (!running) { lastT = now; return; }
-  const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  const dt = Math.max(0, Math.min(0.1, (now - lastT) / 1000)); lastT = now;   // a frame stamped before the session began counts as 0
   // frames per second, counted over half-second windows
   fpsN++; if (now - fpsT0 >= 500) { fps = fpsN * 1000 / (now - fpsT0); fpsN = 0; fpsT0 = now; if (!paused && world && world.time > 2) adaptResolution(fps); }
   frameMs += ((dt * 1000) - frameMs) * 0.05;
@@ -564,10 +564,21 @@ function loop(now) {
     for (const m of playerVis.mirrors) m.visible = true;
   }
   renderer.render(scene, camera);
-  starterPanel(dt);
-  if (audio.ready) audio.update(dt, camera, rig.vel, player, watch ? 'tv' : rig.view, world, crowd.zones, structures.pa);   // watching a rival: your engine is heard from outside
-  tuner.update();
-  if (hudOn) updateHUD(dt);
+  // each of these runs on its own: an error in one must not silence the sound or freeze the HUD
+  guard('starter', () => starterPanel(dt));
+  if (audio.ready) guard('audio', () => audio.update(dt, camera, rig.vel, player, watch ? 'tv' : rig.view, world, crowd.zones, structures.pa));   // watching a rival: your engine is heard from outside
+  guard('tuner', () => tuner.update());
+  if (hudOn) guard('hud', () => updateHUD(dt));
+}
+// a failing step is reported once (console, and a small note under the build number) and the frame goes on
+const guardSeen = new Set();
+function guard(what, fn) {
+  try { fn(); } catch (e) {
+    const k = what + ': ' + (e && e.message || e);
+    if (guardSeen.has(k)) return; guardSeen.add(k); console.error('[' + what + ']', e);
+    let el = $('errNote'); if (!el) { el = document.createElement('div'); el.id = 'errNote'; document.body.appendChild(el); }
+    el.textContent = 'Error in ' + k + ((e && e.stack || '').split('\n')[1] || '').trim().replace(/^at /, ' @ ').replace(/\(?(blob:|https?:)[^)]*\/([^/)]+)\)?$/, ' $2');
+  }
 }
 
 buildMenu();
