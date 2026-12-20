@@ -45,7 +45,7 @@ export async function loadCarModel(renderer) {
   return P;
 }
 
-// Give the Lotus driver the same open-face helmet and wraparound goggles as the Ferrari driver: the modelled
+// Give the Lotus driver the same open-face helmet and wraparound goggles as the Esferair driver: the modelled
 // helmet, face, scarf and goggles go, and the shared head is fitted to the Lotus helmet's size and place.
 // The goggle and strap meshes also hold harness parts lower down, so only their triangles above the
 // shoulders are dropped. Done once on the source scene, so the player's car and the merged rivals both get it.
@@ -340,7 +340,7 @@ function buildLotusCar(car, livery, lod) {
   return vis;
 }
 
-// Procedural Ferrari 312/67: same rig as the Lotus (model-space parts, pivots, IK arms, mirrors, contact shadow)
+// Procedural Esferair 312/67: same rig as the Lotus (model-space parts, pivots, IK arms, mirrors, contact shadow)
 function buildFerrariCar(car, livery, lod) {
   const root = new THREE.Group();
   const model = new THREE.Group(); model.rotation.y = Math.PI / 2; root.add(model);
@@ -464,7 +464,7 @@ export function buildCockpit(car, vis) {
   };
 }
 
-// gauges on a car-supplied dash (Ferrari): same faces and needles, own positions and tach range
+// gauges on a car-supplied dash (Esferair): same faces and needles, own positions and tach range
 let bezelMat = null;
 function buildDashGauges(car, vis, g) {
   vis.dash.group.add(g);

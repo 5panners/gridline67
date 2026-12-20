@@ -56,7 +56,7 @@ function buildMenu() {
   // car picker: cards act as a radio group; choosing one updates the specs, description and poster
   const CAR_TEXT = {
     lotus49: { no: '5', spec: 'Cosworth DFV 2,993 cc V8 · 408 bhp · 501 kg · ZF 5-speed', lede: 'A Cosworth V8 behind your shoulders and cross-ply tyres that warn you before they let go.' },
-    ferrari312: { no: '8', spec: 'Tipo 242 2,989 cc 60° V12 · ~390 bhp · 540 kg · Ferrari 5-speed', lede: 'A 60° V12 screaming to 10,800 rpm behind you and cross-ply tyres that warn you before they let go.' },
+    ferrari312: { no: '8', spec: 'Tipo 242 2,989 cc 60° V12 · ~390 bhp · 540 kg · Esferair 5-speed', lede: 'A 60° V12 screaming to 10,800 rpm behind you and cross-ply tyres that warn you before they let go.' },
   };
   const hero = $('hero'), heroSrc = { lotus49: hero.src, ferrari312: hero.dataset.ferrari312 }, ledeBase = $('lede').textContent.replace(/A Cosworth V8.*$/, '');
   const picks = [...document.querySelectorAll('.carpick')];

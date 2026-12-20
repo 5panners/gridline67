@@ -1,4 +1,4 @@
-// Ferrari 312/67 — modelled in Blender (tools/blender/ferrari312.py → src/assets/ferrari312.glb). Built once per car definition in the same
+// Esferair 312/67 — modelled in Blender (tools/blender/ferrari312.py → src/assets/ferrari312.glb). Built once per car definition in the same
 // "model space" as the Lotus glTF (x = car's left, y up, z forward, ground y = 0, front axle at z = ZF),
 // so carmodel.js can place, steer and animate it exactly like the Lotus.
 //

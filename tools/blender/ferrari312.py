@@ -1,4 +1,4 @@
-# Ferrari 312/67 for Gridline, built in Blender (bpy). Run with Blender 4.2+ / the bpy module:
+# Esferair 312/67 for Gridline, built in Blender (bpy). Run with Blender 4.2+ / the bpy module:
 #   blender -b -P tools/blender/ferrari312.py -- <out-dir>        or        python ferrari312.py -- <out-dir>
 # Writes <out-dir>/ferrari312.blend (editable: modifiers live) and <out-dir>/ferrari312_raw.glb.
 #
