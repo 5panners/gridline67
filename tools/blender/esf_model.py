@@ -670,7 +670,7 @@ def select(objs):
     for o in objs: o.hide_set(False); o.select_set(True)
 for o in (CK, EB, NI): o.hide_set(True); o.hide_render = True
 if BLEND:                                                  # editable copy: modifiers and cutters stay live
-    bpy.ops.wm.save_as_mainfile(filepath=BLEND, compress=True)
+    bpy.context.preferences.filepaths.save_version = 0; bpy.ops.wm.save_as_mainfile(filepath=BLEND, compress=True)
 dg = bpy.context.evaluated_depsgraph_get()
 for o in [o for o in COLL.objects if o.type == 'MESH' and not o.name.startswith('Cut_')]:
     ev = o.evaluated_get(dg)
