@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Esferair 312/67 — showroom</title>
+<style>
+  html,body{margin:0;height:100%;background:#1b1d21;color:#e9e6df;font:13px/1.4 system-ui,sans-serif;overflow:hidden}
+  canvas{display:block;width:100vw;height:100vh;touch-action:none}
+  header{position:fixed;left:16px;top:12px;pointer-events:none}
+  h1{margin:0;font-size:19px;letter-spacing:.04em}
+  #stats{opacity:.65}
+  nav{position:fixed;left:8px;right:8px;bottom:10px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+  button{background:rgba(40,43,49,.85);color:inherit;border:1px solid rgba(255,255,255,.16);border-radius:6px;padding:7px 12px;font:inherit;cursor:pointer}
+  button.on{background:#a3080e;border-color:#c8383e}
+  .gap{width:10px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<header><h1>Esferair 312/67</h1><div id="stats">Loading…</div></header>
+<nav>
+  <button data-view="front34">Front ¾</button><button data-view="side">Side</button><button data-view="front">Front</button>
+  <button data-view="rear34">Rear ¾</button><button data-view="top">Top</button><button data-view="cockpit">Cockpit</button>
+  <button data-view="eye">Driver's eye</button><button data-view="engine">Engine</button><button data-view="wheel">Wheel</button>
+  <span class="gap"></span>
+  <button id="driver">Driver</button><button id="turn">Turntable</button><button id="wire">Wireframe</button>
+</nav>
+<script>/*__BUNDLE__*/</script>
+</body>
+</html>

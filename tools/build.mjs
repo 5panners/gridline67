@@ -18,3 +18,8 @@ console.log(buildTag, 'dist/index.html', (html.length / 1024).toFixed(0), 'KiB')
 // studio viewer for model work (not part of the game)
 const v = await build({ entryPoints: ['src/tools/viewer.js'], bundle: true, loader: { '.glb': 'binary', '.webp': 'dataurl' }, minify: true, format: 'iife', write: false, target: 'es2020' });
 writeFileSync('dist/viewer.html', '<!DOCTYPE html><meta charset="utf-8"><body><script>' + v.outputFiles[0].text.replace(/<\/script/gi, '<\\/script') + '</script>');
+// showroom: the high-detail car model on its own (also copied to GitHub Pages)
+const s = await build({ entryPoints: ['src/tools/showroom.js'], bundle: true, loader: { '.glb': 'binary' }, minify: true, format: 'iife', write: false, target: 'es2020', legalComments: 'none' });
+const room = readFileSync('src/tools/showroom.html', 'utf8').replace('<script>/*__BUNDLE__*/</script>', () => '<script>' + s.outputFiles[0].text.replace(/<\/script/gi, '<\\/script') + '</script>');
+writeFileSync('dist/showroom.html', room); writeFileSync('docs/showroom.html', room);
+console.log('dist/showroom.html', (room.length / 1024).toFixed(0), 'KiB');
