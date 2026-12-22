@@ -374,7 +374,7 @@ for x, w in ((0.095, 0.050), (0.012, 0.058), (-0.072, 0.040)):
 make('F312_Pedals', m, 'alu', ROOT, bevel=0.003); make('F312_PedalStems', a, 'steel', ROOT)
 
 # instrument panel: black crackle binnacle following the cowl, five dials, switches, ignition
-DM = T(0, 0.578, 0.215) @ rx(0.30)                     # local -z faces the driver
+DM = T(0, 0.604, 0.215) @ rx(0.30)                     # local -z faces the driver
 DASH = empty('F312_Dash', DM, ROOT)
 outline = [(-0.222, -0.050), (-0.10, -0.066), (0.10, -0.066), (0.222, -0.050), (0.226, 0.000), (0.175, 0.040), (0.070, 0.064), (-0.070, 0.064), (-0.175, 0.040), (-0.226, 0.000)]
 n = len(outline)
@@ -612,11 +612,13 @@ DRV = empty('F312_DriverGroup', T(0, 0, 0), ROOT)
 m = Mesh()
 m.add(*ellipsoid(0.165, 0.185, 0.115, 14, 8), T(0, 0.47, -0.19) @ rx(-0.28))
 m.add(*ellipsoid(0.20, 0.075, 0.09, 16, 8), T(0, 0.612, -0.195) @ rx(-0.2))
+arms = Mesh()                                  # posed arms; the game hides these and bends its own to the wheel
 for s in (1, -1):
-    tube(m, [(s * 0.175, 0.605, -0.19), (s * 0.235, 0.49, -0.07), (s * 0.195, 0.515, 0.0)], 0.048, 8, 7, r_end=0.034)
-    tube(m, [(s * 0.195, 0.515, 0.0), (s * 0.150, 0.575, 0.055)], 0.034, 9, r_end=0.027)
+    tube(arms, [(s * 0.175, 0.605, -0.19), (s * 0.235, 0.49, -0.07), (s * 0.195, 0.515, 0.0)], 0.048, 8, 7, r_end=0.034)
+    tube(arms, [(s * 0.195, 0.515, 0.0), (s * 0.150, 0.575, 0.055)], 0.034, 9, r_end=0.027)
     tube(m, [(s * 0.085, 0.30, -0.14), (s * 0.11, 0.355, 0.07), (s * 0.07, 0.275, 0.22)], 0.055, 7, 6, r_end=0.036)
 make('F312_Driver', m, 'overalls', DRV)
+make('F312_Arms', arms, 'overalls', DRV)
 m = Mesh()
 for s in (1, -1):
     g = SW @ rz(-s * 1.38) @ T(0, 0.147, -0.004)
@@ -624,10 +626,10 @@ for s in (1, -1):
     for k in range(3):
         tube(m, [sw_pt((s * (0.150 - 0.0 * k), 0.052 - 0.019 * k, -0.018)), sw_pt((s * 0.132, 0.050 - 0.019 * k, -0.021))], 0.0085, 6)
     tube(m, [(s * 0.150, 0.575, 0.055), tuple((g @ V3((0, -0.02, 0)).to_4d()).to_3d())], 0.022, 8)
-make('F312_Gloves', m, 'glove', DRV)
+make('F312_Gloves', m, 'glove', STEER)
 HY = 0.750; HC = V3((0, HY, -0.135))
 HEAD = empty('F312_Head', T(*HC), DRV)
-m = Mesh(); m.add(*cyl(0.050, 0.060, 0.09, 12), T(0, 0.652, -0.155) @ rx(0.25)); make('F312_Neck', m, 'cloth', DRV)
+m = Mesh(); m.add(*cyl(0.050, 0.060, 0.09, 12), T(0, 0.652, -0.155) @ rx(0.25)); make('F312_Neck', m, 'cloth', HEAD)
 HR = (0.122, 0.124, 0.136)
 def hdir(t, p): return V3((sin(p) * sin(t), cos(p), sin(p) * cos(t)))
 def in_open(d): return d.z > 0 and (d.x / 0.82) ** 4 + ((d.y + 0.13) / 0.50) ** 4 < 1

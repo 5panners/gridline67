@@ -17,8 +17,9 @@ Open `dist/index.html` directly or serve `dist/` (e.g. `python3 -m http.server`)
 
 Arrows/WASD to drive · R recover · N sound tuner · G car setup · Esc pause
 
-## High-detail Esferair 312/67 (model only, not yet in the game)
+## High-detail Esferair 312/67
 
+- `src/assets/esferair-312-67-game.glb`: what the game loads (no painted number or fixed needles).
 - `src/assets/esferair-312-67.glb`: self-contained model with textures, under 30,000 triangles (no mesh compression, so Blender can import it).
 - `tools/blender/esferair-312-67.blend`: editable copy.
 - `dist/showroom.html` (also `docs/showroom.html`): orbit viewer.

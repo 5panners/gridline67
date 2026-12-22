@@ -8,6 +8,7 @@ import esf_body as B
 
 OUT = sys.argv[1]
 NUMBER = sys.argv[2] if len(sys.argv) > 2 else '18'
+GAME = NUMBER == ''      # game version: no painted number (each car gets its own) and no fixed needles (they're live)
 os.makedirs(OUT, exist_ok=True)
 FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 font = lambda s: ImageFont.truetype(FONT, s)
@@ -122,7 +123,7 @@ def text_mask(text, w=512, h=384):
     return t.resize((w, h), Image.LANCZOS)
 
 
-num = text_mask(NUMBER)
+num = text_mask(NUMBER) if not GAME else Image.new('L', (8, 8), 0)
 NW = 0.135 * len(NUMBER) + 0.02
 # sides: just ahead of the driver
 stamp(num, -(Z - 0.075), Y - 0.385, X > 0.15, (236, 232, 222), NW, 0.235)
@@ -235,7 +236,8 @@ def dial(x0, y0, s, label, ticks, a0, a1, needle, red=None, sub=''):
     if sub:
         d.text((c, c + 0.50 * c), sub, font=font(int(s * k * 0.045)), fill=(150, 148, 140), anchor='mm')
     a = a0 + (a1 - a0) * needle
-    d.polygon([pt(a, 0.86), pt(a + 1.62, 0.05), pt(a + math.pi, 0.2), pt(a - 1.62, 0.05)], fill=(240, 240, 232))
+    if not GAME:
+        d.polygon([pt(a, 0.86), pt(a + 1.62, 0.05), pt(a + math.pi, 0.2), pt(a - 1.62, 0.05)], fill=(240, 240, 232))
     d.ellipse((c - 0.09 * c, c - 0.09 * c, c + 0.09 * c, c + 0.09 * c), fill=(30, 30, 32), outline=(150, 150, 150), width=k * 2)
     atlas.paste(im.resize((s, s), Image.LANCZOS), (x0, y0))
 

@@ -26,7 +26,11 @@ export async function loadCarModel(renderer) {
   await loadFerrariModel();
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   await MeshoptDecoder.ready;
-  const gltf = await loader.parseAsync(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '');
+  // textures as <img> rather than fetched blobs: a strict page policy can block fetch() of blob: URLs
+  const bitmap = window.createImageBitmap; window.createImageBitmap = undefined;
+  const loading = loader.parseAsync(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '');
+  window.createImageBitmap = bitmap;
+  const gltf = await loading;
   const scene = gltf.scene; scene.updateMatrixWorld(true);
   tightenGrip(scene);
   swapLotusHead(scene);
@@ -66,7 +70,8 @@ function swapLotusHead(scene) {
     o.geometry = g.clone(); o.geometry.setIndex(keep);
   });
   for (const o of gone) o.parent.remove(o);
-  const MAP = { helmet: 'L49_Helmet', paint: 'L49_HelmetBand', skin: 'L49_Skin', black: 'L49_Goggle', leather: 'L49_Goggle', lens: 'L49_Lens' };
+  if (mats.L49_Skin) { mats.White = mats.L49_Skin.clone(); mats.White.color.set('#dedbd2'); }   // the white face mask
+  const MAP = { helmet: 'L49_Helmet', paintplain: 'L49_HelmetBand', cloth: 'White', black: 'L49_Goggle', leather: 'L49_Goggle', lens: 'L49_Lens' };
   const [cx, cy, cz] = HELMET_CENTRE, k = 0.96;
   const fit = new THREE.Matrix4().copy(head.matrixWorld).invert().multiply(root.matrixWorld)
     .multiply(new THREE.Matrix4().makeTranslation(0, 0.75, -0.11)).multiply(new THREE.Matrix4().makeScale(k, k, k)).multiply(new THREE.Matrix4().makeTranslation(-cx, -cy, -cz));
@@ -370,7 +375,7 @@ function buildFerrariCar(car, livery, lod) {
     vis.arms = arms;
     for (const p of F.mirrors) {
       const g = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), new THREE.MeshBasicMaterial({ color: 0x8a8a8a }));
-      g.scale.set(0.103, 0.071, 1); g.rotation.y = Math.PI; g.position.copy(p).add(new THREE.Vector3(0, 0, -0.002)); src.add(g); vis.mirrors.push(g);   // fills the 104 x 72 mm chrome head
+      g.scale.set(0.094, 0.065, 1); g.rotation.y = Math.PI; g.position.copy(p).add(new THREE.Vector3(0, 0, -0.002)); src.add(g); vis.mirrors.push(g);   // fills the 95 x 66 mm chrome head
     }
   }
   vis.shadow = new THREE.Mesh(contactGeo(), contactMat().clone());
@@ -473,8 +478,10 @@ function buildDashGauges(car, vis, g) {
   const N = {};
   for (const k in sp.gauges) {
     const [x, y, r] = sp.gauges[k];
+    if (!sp.printed) {
     const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshBasicMaterial({ map: tex[k], color: 0xdedede })); m.rotation.y = Math.PI; m.position.set(x, y, z); g.add(m);
     const bez = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.08, 6, 32), bezelMat || (bezelMat = new THREE.MeshStandardMaterial({ color: 0xcfcfcf, metalness: 1, roughness: 0.2, envMap: P.env }))); bez.position.set(x, y, z - 0.001); g.add(bez);
+    }
     const len = r * 0.92, w = r * 0.06;
     const n = new THREE.Mesh(new THREE.PlaneGeometry(w, len), new THREE.MeshBasicMaterial({ color: 0xf1ead2, side: THREE.DoubleSide })); n.geometry.translate(0, len * 0.42, 0);
     const piv = new THREE.Group(); piv.position.set(x, y, z - 0.0008); piv.add(n);
@@ -483,14 +490,16 @@ function buildDashGauges(car, vis, g) {
   }
   const tachA = (r) => Math.PI * 0.75 + Math.PI * 1.5 * Math.min(r, tMax + 500) / tMax + Math.PI / 2;
   const smallA = (f) => Math.PI * 0.8 + Math.PI * 1.4 * Math.min(1, Math.max(0, f)) + Math.PI / 2;
+  // a printed dial gives its own scale ends; `amps` is the fifth dial (oil temperature on the printed panel)
+  const angle = (k, f) => sp.printed ? sp.gauges[k][3] + (sp.gauges[k][4] - sp.gauges[k][3]) * Math.min(1.02, Math.max(0, f)) : smallA(f);
   return {
     group: g,
     update(c) {
-      N.tach.rotation.z = tachA(c.rpm);
-      N.oil.rotation.z = smallA(c.engine.running ? 0.35 + c.rpm / 18000 : 0);
-      N.water.rotation.z = smallA(0.62);
-      N.fuel.rotation.z = smallA(c.fuel !== undefined && c.def.fuel ? c.fuel / c.def.fuel.capacity : 0.4);
-      N.amps.rotation.z = smallA(c.engine.running ? 0.55 : 0.5);
+      N.tach.rotation.z = sp.printed ? angle('tach', c.rpm / 12000) : tachA(c.rpm);
+      N.oil.rotation.z = angle('oil', c.engine.running ? 0.35 + c.rpm / 18000 : 0);
+      N.water.rotation.z = angle('water', 0.62);
+      N.fuel.rotation.z = angle('fuel', c.fuel !== undefined && c.def.fuel ? c.fuel / c.def.fuel.capacity : 0.4);
+      N.amps.rotation.z = angle('amps', c.engine.running ? 0.55 : 0.5);
     },
   };
 }

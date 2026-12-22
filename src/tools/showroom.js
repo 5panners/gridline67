@@ -34,7 +34,7 @@ const VIEWS = {
   engine: [[1.5, 1.25, -1.75], [0, 0.46, -0.85], 32, true],
   wheel: [[1.95, 0.55, 1.85], [0.73, 0.29, 1.2], 26, true],
 };
-let car = null, driver = null, head = null, turn = false, wantDriver = true, current = 'front34';
+let car = null, driver = null, gloves = null, turn = false, wantDriver = true, current = 'front34';
 function setView(name) {
   current = name; const [p, t, fov, drv] = VIEWS[name];
   cam.position.set(...p); ctl.target.set(...t); cam.fov = fov; cam.updateProjectionMatrix();
@@ -44,7 +44,7 @@ function setView(name) {
   ctl.update();
 }
 function setDriver(on) {
-  wantDriver = on; if (driver) driver.visible = on; $('driver').classList.toggle('on', on); renderer.shadowMap.needsUpdate = true;
+  wantDriver = on; if (driver) driver.visible = on; if (gloves) gloves.visible = on; $('driver').classList.toggle('on', on); renderer.shadowMap.needsUpdate = true;
 }
 for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => setView(b.dataset.view);
 $('driver').onclick = () => setDriver(!wantDriver);
@@ -54,11 +54,14 @@ $('wire').onclick = () => {
   car?.traverse((o) => { if (o.isMesh) o.material.wireframe = on; });
 };
 
+// textures as <img> rather than fetched blobs: a strict page policy can block fetch() of blob: URLs
+const bitmap = window.createImageBitmap; window.createImageBitmap = undefined;
 new GLTFLoader().parse(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '', (g) => {
   car = g.scene; scene.add(car);
   let tris = 0, meshes = 0; const mats = new Set();
   car.traverse((o) => {
     if (o.name === 'F312_DriverGroup') driver = o;
+    if (o.name === 'F312_Gloves') gloves = o;
     if (!o.isMesh) return;
     meshes++; mats.add(o.material); tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
     o.castShadow = o.material.name !== 'glass'; o.receiveShadow = true;
@@ -68,6 +71,7 @@ new GLTFLoader().parse(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byt
   window.__stats = { tris, meshes, mats: mats.size };
   setView(current); window.__car = car; window.__ready = true;
 }, (e) => { $('stats').textContent = 'Could not load the model: ' + e.message; });
+window.createImageBitmap = bitmap;
 
 const size = () => { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
 addEventListener('resize', size); size(); setView('front34');
