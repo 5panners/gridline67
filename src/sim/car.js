@@ -514,7 +514,9 @@ export class Car {
       if (this.fuelL <= 0) eng.running = false;
       eng.load = clamp(a, 0, 1);
       // mechanical damage from over-revving
-      if (this.mech.damage && rpm > 10900) { this.mech.overRevT += dt * (rpm - 10900) / 400; if (this.mech.overRevT > 1.5) this.mech.engineHealth = Math.max(0.35, this.mech.engineHealth - dt * 0.2); }
+      // the limit belongs to the engine: 600 rpm past its valve float (10,900 for the Kentblock, higher for the V12)
+      const over = ed.floatRpm + 600;
+      if (this.mech.damage && rpm > over) { this.mech.overRevT += dt * (rpm - over) / 400; if (this.mech.overRevT > 1.5) this.mech.engineHealth = Math.max(0.35, this.mech.engineHealth - dt * 0.2); }
     } else {
       Te = -(ed.pump[0] + ed.pump[1] * rpm + ed.pump[2] * rpm * rpm) - 25;
       eng.load = 0;
