@@ -20,6 +20,7 @@ import { buildTuner } from './ui/tuner.js';
 import { buildBotDiag } from './ui/botdiag.js';
 import { buildLapTimes } from './ui/laptimes.js';
 import { buildSetup, setupDef } from './ui/setup.js';
+import { gridPan } from './render/gridpan.js';
 
 const $ = (id) => document.getElementById(id);
 const QUALITY = {
@@ -43,6 +44,7 @@ const setup = buildSetup(() => player, (id) => CARS[id]);
 let era = ERAS[0], event = era.events[0];
 const lapTimes = buildLapTimes({ track: event.track, cars: CARS });
 let lapRecovered = false;   // R used on the current lap: the lap is saved but can't be a personal best
+let intro = null;   // the camera's flight down the grid before a race (render/gridpan.js)
 const prefs = Object.assign({ car: 'lotus49', mode: 'practice', ai: '7', laps: '3', quality: 'high', units: 'mph', fuel: 60, aClutch: true, aBlip: true, aSteer: true, steerCalm: '1', failRate: '0.1', aDamage: true, aTC: true, aGears: true, aRes: true, wheelRange: '1' }, loadPrefs());
 // guess a sensible default for low-power or small screens the first time
 if (loadPrefs().aSteer === false && loadPrefs().steerCalm == null) prefs.steerCalm = '0';   // the old on/off assist was switched off
@@ -226,7 +228,9 @@ function startSession() {
   $('standings').classList.toggle('hidden', world.cars.length < 2);
   $('hud').classList.toggle('hidden', !hudOn);
   finishShown = false; parkedT = 0; $('notes').textContent = ''; simTime = 0;
-  if (race) message('Formation complete — engines running', 3); else message(event.name + ' · Practice', 3);
+  intro = race ? gridPan(track, world.cars) : null;
+  $('introCap').classList.toggle('hidden', !intro);
+  if (intro) $('hud').classList.add('hidden'); else message(event.name + ' · Practice', 3);
   if (audio.ready) audio.announce();
   botDiag.attach(scene, world);
   running = true; paused = false;
@@ -234,7 +238,18 @@ function startSession() {
   if (!loopOn) { loopOn = true; requestAnimationFrame(loop); }
 }
 
+// the flight down the grid is over (or skipped): bring the HUD back and let the countdown run
+function endIntro() {
+  if (!intro) return;
+  intro = null; rig.chasePos = null;
+  $('introCap').classList.add('hidden'); $('hud').classList.toggle('hidden', !hudOn);
+  message('Formation complete — engines running', 3);
+}
+addEventListener('keydown', (e) => { if (intro && !paused && !e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter')) { e.preventDefault(); endIntro(); } });
+$('gl').addEventListener('pointerdown', () => { if (intro && !paused) endIntro(); });
+
 function quitToMenu() {
+  intro = null; $('introCap').classList.add('hidden');
   tuner.close(); setup.close(); botDiag.detach(); running = false; clearCars(); world = null; $('hud').classList.add('hidden'); $('pause').classList.add('hidden');
   $('menu').classList.remove('hidden'); if (audio.ready) audio.suspend();
 }
@@ -252,6 +267,8 @@ function handleEvents() {
   for (const e of input.take()) {
     if (e === 'pause') { if (running) setPaused(!paused); continue; }
     if (paused || !running) continue;
+    // during the grid flight the camera button skips it, and nothing else moves the camera or the car
+    if (intro && (e === 'camera' || e.startsWith('cam') || e === 'watch' || e === 'reset')) { if (e !== 'watch' && e !== 'reset') endIntro(); continue; }
     if (e === 'up') player.shiftUp();
     else if (e === 'down') player.shiftDown();
     else if (e === 'camera' || e.startsWith('cam')) {
@@ -259,7 +276,7 @@ function handleEvents() {
       if (VIEWS.includes(rig.view) && prefs.view !== rig.view) { prefs.view = rig.view; savePrefs(prefs); }
     }
     else if (e === 'reset') recoverPlayer();
-    else if (e === 'hud') { hudOn = !hudOn; $('hud').classList.toggle('hidden', !hudOn); }
+    else if (e === 'hud') { hudOn = !hudOn; $('hud').classList.toggle('hidden', !hudOn || !!intro); }
     else if (e === 'tuner') tuner.toggle();
     else if (e === 'setup') setup.toggle();
     else if (e === 'botdiag') botDiag.toggle();
@@ -394,7 +411,7 @@ function starterPanel(dt) {
   if (race && world.raceState === 'countdown') { st = world.raceClock > 4 ? 'idle' : 'raised'; cap = world.raceClock > 4 ? 'The starter takes his place' : 'Union flag raised'; }
   else if (race && startedAt != null && simTime - startedAt < 3) { st = 'drop'; cap = 'Flag drops — they\'re away!'; }
   else if (race && world.finishOrder.length && (simTime < flagUntil || world.finishOrder.length < world.cars.length)) { st = 'chequer'; cap = `Chequered flag — ${world.finishOrder[world.finishOrder.length - 1].name}`; }
-  const show = hudOn && !photo.freeze && race && (world.raceState === 'countdown' || st === 'drop' || (st === 'chequer' && simTime < flagUntil));
+  const show = hudOn && !intro && !photo.freeze && race && (world.raceState === 'countdown' || st === 'drop' || (st === 'chequer' && simTime < flagUntil));
   starter.set(st); if (!photo.freeze) starter.update(dt, world.cars, camera.position, show);
   starterEl.classList.toggle('hidden', !show);
   if (!show) return;
@@ -496,6 +513,7 @@ function loop(now) {
     ctl.brake = Math.max(ctl.brake, 0.3);
     if (prefs.aTC && player.rpm > 8000) ctl.throttle = Math.min(ctl.throttle, 0.05); // assisted: hold the revs for the drop
   }
+  if (intro) world.raceClock = 9;   // the engines run and can be revved, but the countdown waits for the camera
   if (!photo.freeze) { world.advance(dt); if (skids) skids.update(world.cars); if (smoke) smoke.update(dt, world.cars, camera, renderer); if (debris) { const t0 = performance.now(); debris.update(dt, world.cars, camera, renderer); debrisMs += (performance.now() - t0 - debrisMs) * 0.05; } if (propsFx && propsFx.bales) propsFx.bales.update(dt, world.cars, debris); if (oilSmoke) { failureSmoke(dt); oilSmoke.update(dt, NO_CARS, camera, renderer); } }
   // events
   for (const ev of world.events) {
@@ -538,11 +556,12 @@ function loop(now) {
   // the car the camera follows: yours, or the one picked with V (its cockpit view uses the roll-hoop camera:
   // rivals have no cockpit interior)
   const focus = watch || player, focusVis = watch ? visuals.find(v => v.car === watch) || playerVis : playerVis;
-  const cockpitView = !watch && (rig.view === 'cockpit' || rig.view === 'hoop');
-  cockpit.group.visible = !watch && rig.view === 'cockpit';
-  playerVis.helmet.visible = !!watch || rig.view !== 'cockpit';
+  const cockpitView = !intro && !watch && (rig.view === 'cockpit' || rig.view === 'hoop');
+  cockpit.group.visible = !intro && !watch && rig.view === 'cockpit';
+  playerVis.helmet.visible = !!intro || !!watch || rig.view !== 'cockpit';
   cockpit.update(player, dt);
   { const v0 = rig.view; if (watch && v0 === 'cockpit') rig.view = 'hoop'; rig.update(dt, focus, focusVis, ip); rig.view = v0; }
+  if (intro && !intro.update(dt, camera)) endIntro();
   if (photo.cam) { photo.cam(camera); camera.updateProjectionMatrix(); }
   // shadows & sky follow the action
   tmpV.set(focus.pos.x, focus.pos.y, focus.pos.z);
@@ -567,7 +586,7 @@ function loop(now) {
   renderer.render(scene, camera);
   // each of these runs on its own: an error in one must not silence the sound or freeze the HUD
   guard('starter', () => starterPanel(dt));
-  if (audio.ready) guard('audio', () => audio.update(dt, camera, rig.vel, player, watch ? 'tv' : rig.view, world, crowd.zones, structures.pa));   // watching a rival: your engine is heard from outside
+  if (audio.ready) guard('audio', () => audio.update(dt, camera, rig.vel, player, watch || intro ? 'tv' : rig.view, world, crowd.zones, structures.pa));   // watching a rival: your engine is heard from outside
   guard('tuner', () => tuner.update());
   if (hudOn) guard('hud', () => updateHUD(dt));
 }
@@ -584,4 +603,4 @@ function guard(what, fn) {
 
 buildMenu();
 // expose for debugging / automated checks
-window.__gridline = { get world() { return world; }, get player() { return player; }, get rig() { return rig; }, get frameMs() { return frameMs; }, get renderer() { return renderer; }, get camera() { return camera; }, get scene() { return scene; }, get audioWorklet() { return audio.worklet; }, get audio() { return audio; }, photo, get visuals() { return visuals; }, get debris() { return debris; }, get oilSmoke() { return oilSmoke; }, get bales() { return propsFx && propsFx.bales; }, get starter() { return starter; }, get debrisMs() { return debrisMs; } };
+window.__gridline = { get intro() { return intro; }, get world() { return world; }, get player() { return player; }, get rig() { return rig; }, get frameMs() { return frameMs; }, get renderer() { return renderer; }, get camera() { return camera; }, get scene() { return scene; }, get audioWorklet() { return audio.worklet; }, get audio() { return audio; }, photo, get visuals() { return visuals; }, get debris() { return debris; }, get oilSmoke() { return oilSmoke; }, get bales() { return propsFx && propsFx.bales; }, get starter() { return starter; }, get debrisMs() { return debrisMs; } };
