@@ -63,7 +63,9 @@ function buildMenu() {
     bt24: { no: '2', spec: 'Ripley RB740 2,996 cc V8 · ~335 bhp · 517 kg · Hewland 5-speed', lede: 'A compact V8 that pulls from low down, in a small, light car on cross-ply tyres that warn you before they let go.' },
     ferrari312: { no: '8', spec: 'Tran 242 2,989 cc 60° V12 · ~390 bhp · 540 kg · Esferair 5-speed', lede: 'A 60° V12 screaming to 10,800 rpm behind you and cross-ply tyres that warn you before they let go.' },
   };
-  const hero = $('hero'), heroSrc = { lotus49: hero.src, ferrari312: hero.dataset.ferrari312, bt24: hero.dataset.bt24 }, evs = era.events;
+  const hero = $('hero'), heroSrc = { lotus49: hero.src, ferrari312: hero.dataset.ferrari312, bt24: hero.dataset.bt24 },
+    heroFor = (id) => (event.id === 'be1967' && hero.getAttribute('data-be-' + id)) || heroSrc[id]   // each circuit has its own poster of each car
+  , evs = era.events;
   const picks = [...document.querySelectorAll('.carpick')];
   const pickCar = (id, focus) => {
     if (!CARS[id]) id = 'lotus49';
@@ -71,7 +73,7 @@ function buildMenu() {
     for (const b of picks) { const on = b.dataset.car === id; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); }
     const t = CAR_TEXT[id];
     $('lede').textContent = event.lede + t.lede; $('posterNo').textContent = t.no;
-    if (heroSrc[id] && hero.src !== heroSrc[id]) hero.src = heroSrc[id];
+    const h = heroFor(id); if (h && hero.src !== h) hero.src = h;
   };
   picks.forEach((b, i) => {
     b.addEventListener('click', () => { pickCar(b.dataset.car); savePrefs(prefs); });
@@ -224,7 +226,8 @@ function startSession() {
   const def = setupDef(geared(CARS[prefs.car] || event.car)), L = track.length, rivalDef = (r) => geared(CARS[r.car] || event.car);
   audio.setTuneCar(def);
   const assists = { autoClutch: prefs.aClutch, autoBlip: prefs.aBlip };
-  const mkAI = (i) => ({ skill: 0.95 + 0.045 * ((i * 7919) % 10) / 10, trim: event.aiTrim, lineBias: ((i * 37) % 9 - 4) * 0.18, aggression: 0.4 + ((i * 13) % 5) * 0.1, ...event.ai, ...(event.ai ? { lineBias: ((i * 37) % 9 - 4) * 0.07 } : {}) });
+  const [sk0, sk1] = event.skill || [0.95, 0.995];
+  const mkAI = (i) => ({ skill: sk0 + (sk1 - sk0) * ((i * 7919) % 10) / 10, trim: event.aiTrim, lineBias: ((i * 37) % 9 - 4) * 0.18, aggression: 0.4 + ((i * 13) % 5) * 0.1, ...event.ai, ...(event.ai ? { lineBias: ((i * 37) % 9 - 4) * 0.07 } : {}) });
   if (race) {
     // grid: rows of three, spaced out to keep the start clean. Player starts mid-grid.
     const total = nAI + 1, slots = [];

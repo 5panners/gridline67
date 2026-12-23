@@ -49,13 +49,13 @@ export function buildBotDiag({ setWatch, message }) {
   const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(LS, JSON.stringify(store)); } catch {} }, 300); };
   const remember = (d) => {
     const o = {}; for (const [k, , , , step] of AI_PARAMS) if (Math.abs(d.p[k] - d.base[k]) > step / 2) o[k] = d.p[k];
-    const e = {}; if (Object.keys(o).length) e.p = o; if (d.stopCheck === true) e.stopCheck = true; if (d.learning === false) e.learning = false;
+    const e = {}; if (Object.keys(o).length) e.p = o; if (d.stopCheck !== d.stopBase) e.stopCheck = d.stopCheck; if (d.learning === false) e.learning = false;
     if (Object.keys(e).length) store.bots[d.car.name] = e; else delete store.bots[d.car.name];
     save();
   };
   const restore = (d) => {
     const e = store.bots[d.car.name]; if (!e) return;
-    if (e.p) d.setParams(e.p); if (e.stopCheck) d.stopCheck = true; if (e.learning === false) d.learning = false;
+    if (e.p) d.setParams(e.p); if (e.stopCheck != null) d.stopCheck = e.stopCheck; if (e.learning === false) d.learning = false;
   };
   const targets = () => ($('bdAll').checked ? drivers() : [cur()].filter(Boolean));
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
@@ -121,7 +121,7 @@ export function buildBotDiag({ setWatch, message }) {
   $('bdAll').addEventListener('change', (e) => { store.ui.all = e.target.checked; save(); e.target.blur(); });
   $('bdLearn').addEventListener('change', (e) => { const on = e.target.checked; for (const d of targets()) { d.learning = on; remember(d); } e.target.blur(); });
   $('bdStop').addEventListener('change', (e) => { const on = e.target.checked; for (const d of targets()) { d.stopCheck = on; remember(d); } e.target.blur(); message(on ? 'Stopping-distance check on' : 'Stopping-distance check off: bots only keep a time gap', 2); });
-  $('bdReset').addEventListener('click', (e) => { for (const d of targets()) { d.setParams(d.base); d.stopCheck = false; d.learning = true; remember(d); } syncSliders(); e.target.blur(); });
+  $('bdReset').addEventListener('click', (e) => { for (const d of targets()) { d.setParams(d.base); d.stopCheck = d.stopBase; d.learning = true; remember(d); } syncSliders(); e.target.blur(); });
   $('bdUnlearn').addEventListener('click', (e) => { for (const d of targets()) d.resetLearning(); e.target.blur(); message('Learned corner confidence cleared', 1.5); });
   $('bdCopy').addEventListener('click', (e) => {
     const d = cur(); if (!d) return; const o = {}; for (const [k, , , , step] of AI_PARAMS) o[k] = +d.p[k].toFixed(step < 0.01 ? 3 : 2);

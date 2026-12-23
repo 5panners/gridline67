@@ -1,0 +1,6 @@
+// One bot alone: lap times, worst distance over the edge, worst slide.  node solotest.mjs <car> <laps> <json ai> [learn]
+import { ERAS, CARS } from '../src/data/eras.js'; import { Track } from '../src/sim/track.js'; import { World } from '../src/sim/world.js';
+const [car, laps, js, learn] = process.argv.slice(2), ev = ERAS[0].events.find((e) => e.id === (process.env.EVENT || 'gb1967')), T = new Track(ev.track), L = T.length, w = new World(T, {});
+const c = w.addCar(ev.track.gearing ? { ...CARS[car], gearbox: { ...CARS[car].gearbox, ...ev.track.gearing[car] } } : CARS[car], { ai: { skill: 0.97, trim: ev.aiTrim, ...ev.ai, ...JSON.parse(js || '{}') }, fuel: 60 }), d = w.drivers[0]; if (!learn) d.learning = false; c.place(L - 300, 0, 40);
+const out = []; let off = -9, slide = 0, last = 0, where = 0; for (let i = 0; i < 1000 * 260 * +laps && c.timing.laps.length < +laps; i++) { w.step(.001); if (i > 20000) { const o = Math.abs(c.t) - T.half; if (o > off) { off = o; where = Math.round(c.s); } slide = Math.max(slide, Math.abs(c.wheels[2].st.tanA)); } }
+console.log(car, js, 'laps', c.timing.laps.map((x) => x.toFixed(2)).join(' '), 'edge', off.toFixed(2), '@', where, 'slide', slide.toFixed(2), 'trim avg', (d.trim.reduce((a, b) => a + b) / d.trim.length).toFixed(3));

@@ -94,7 +94,16 @@ export class Car {
     const y = tr.heightAtST(s, t, x, z);
     this.q.setAxisAngle(0, 1, 0, -f.h);
     this.pos.set(x, y + this.def.cgHeight, z);
-    this.vel.set(Math.cos(f.h) * speed, 0, Math.sin(f.h) * speed);
+    // sit it square on the road: level on a steep hill, two wheels start deep in the tarmac and the springs throw it in the air
+    const ch = Math.cos(f.h), sh = Math.sin(f.h), up = tr.heightAtST(s + 1.2, t, x + ch * 1.2, z + sh * 1.2), dn = tr.heightAtST(s - 1.2, t, x - ch * 1.2, z - sh * 1.2);
+    const ri = tr.heightAtST(s, t + 0.75, x - sh * 0.75, z + ch * 0.75), le = tr.heightAtST(s, t - 0.75, x + sh * 0.75, z - ch * 0.75), gx = (up - dn) / 2.4, gz = (ri - le) / 1.5;
+    if (Math.abs(gx) + Math.abs(gz) > 0.004) {
+      const half = Math.sqrt(1 + gx * gx + gz * gz), nx = (-gx * ch + gz * sh) / half, ny = 1 / half, nz = (-gx * sh - gz * ch) / half;   // road normal
+      const len = Math.hypot(nz, nx) || 1, ang = Math.acos(Math.min(1, ny)), S = Math.sin(ang / 2), c0 = Math.cos(ang / 2), ax = nz / len * S, az = -nx / len * S;   // turn 'up' on to it
+      const { x: bx, y: by, z: bz, w: bw } = this.q;
+      this.q.x = c0 * bx + ax * bw - az * by; this.q.y = c0 * by + az * bx - ax * bz; this.q.z = c0 * bz + az * bw + ax * by; this.q.w = c0 * bw - ax * bx - az * bz;
+    }
+    this.vel.set(ch * speed, gx * speed, sh * speed);
     this.w.set(0, 0, 0);
     this.locHint = -1;
     this._v10 = null;   // a placement is not an impact (crash-damage window restarts)

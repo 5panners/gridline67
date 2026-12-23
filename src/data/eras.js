@@ -12,10 +12,12 @@ export const CARS = { lotus49, ferrari312, bt24 };
 export const ERAS = [
   { id: '1960s', label: '1960s', blurb: '3-litre formula · cross-ply tyres · no wings', available: true, events: [
     { id: 'gb1967', name: 'British Grand Prix', date: '15 July 1967', track: silverstone1967, car: lotus49, cars: [lotus49, ferrari312, bt24], aiTrim: lotus49trim,
+      // bots: driver ability from back marker to front runner; how much of the car they use; and racecraft (see sim/ai.js)
+      skill: [0.91, 0.995], ai: { gripUse: 0.87, driveUse: 0.72, brakeUse: 0.78, speedLook: 0.2, craft: { path: true, queue: true, stop: true, plan: true, open: true, openLen: 2300, merge: 520 } },
       laps: 80, place: 'Silverwood', facts: '4.711 km · clockwise · 8 corners · lap record ~1:27', crowd: '120,000 ',
       lede: 'The 2.927-mile airfield circuit, flat-out from Woodcote to Copse, with 120,000 people on the banks. ' },
     { id: 'be1967', name: 'Belgian Grand Prix', date: '18 June 1967', track: spa1967, car: lotus49, cars: [lotus49, ferrari312, bt24], aiTrim: spaTrim,
-      ai: { brakeUse: 0.75, speedLook: 0.2, driveUse: 0.85, gripUse: 0.97 },
+      ai: { brakeUse: 0.75, speedLook: 0.2, driveUse: 0.85, gripUse: 0.92 },
       laps: 28, place: 'Francorbois', facts: '14.0 km · clockwise · 175 m high to low · 1967 pole 3:28',
       lede: 'Fourteen kilometres of public road over the Ardennes hills: down to the stream, up through the spruces and flat out between the farmhouses at nearly 190 mph. ' },
   ] },

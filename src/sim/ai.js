@@ -41,6 +41,9 @@ export class AIDriver {
     this.steerI = 0; this.prevErr = 0; this.lastShift = 0;
     this.overtake = 0; this.tc = 1; this.bc = 1; this.followSpeed = null;
     this.seedTrim = opts.trim || null;
+    const O = opts.craft || {}, road = !!track.edge;      // driving style switches; a narrow road circuit has them all on
+    this.pathCtl = O.path ?? road; this.queueing = O.queue ?? road; this.opener = O.open ?? road; this.stopCheck = this.stopBase = O.stop ?? road; this.mergeLen = O.merge ?? (road ? 300 : 110); this.openLen = O.openLen ?? (road ? 2300 : 450);
+    this.plans = O.plan ?? false; this.block = 0; this.passT = 0;
     this.buildProfile();
   }
 
@@ -142,6 +145,14 @@ export class AIDriver {
     const me = this.car, tr = this.track, L = tr.length;
     const myT = me.t;
     let kAhead = 0; for (let d = 30; d <= 120; d += 30) { const k = tr.lineK(me.s + d); if (Math.abs(k) > 0.004) { kAhead = Math.sign(k); break; } }
+    // a pass is planned: after being held up for a while, pull out of the slipstream on a straight, for the inside of the next corner
+    let straight = false, inside = 0;
+    if (this.plans) {
+      straight = !this.opening && v > 30; for (let d = 0; d <= v * 2.2 && straight; d += 25) if (Math.abs(tr.lineK(me.s + d)) > 1 / 500) straight = false;
+      if (straight) for (let d = 50; d <= 700; d += 25) { const k = tr.lineK(me.s + d); if (Math.abs(k) > 1 / 400) { inside = Math.sign(k); break; } }
+      if (this.passT > 0) { this.passT -= dt; const q = this.passCar ? ((this.passCar.s - me.s + 1.5 * L) % L) - L / 2 : 99; if ((!straight && q > 12) || q < -7) this.passT = 0; } if (this.passT <= 0) this.passCar = null;
+      this.block = Math.max(0, this.block - dt * 0.3);
+    }
     for (const o of world.cars) {
       if (o === me) continue;
       let ds = o.s - me.s; if (ds < -L / 2) ds += L; if (ds > L / 2) ds -= L;
@@ -149,11 +160,11 @@ export class AIDriver {
       if (ds > 0 && Math.abs(lat) < 2.4) near = Math.min(near, ds);
       // stopping distance: whatever else it is doing (even lining up a pass), never be faster than the speed from which
       // it could still brake to the other car's speed in the gap there is (a few metres plus a quarter second kept spare)
-      if (ds > 4 && ds < 100 && Math.abs(lat) < 2.2) {
+      if (ds > 4 && ds < 230 && Math.abs(lat) < (o === this.passCar ? 1.3 : 2.2)) {   // 230 m: what it takes to slow from flat out to a queue
         const vo = Math.max(0, o.vfw || 0);
         if (v > vo) {
-          const spare = P.stopGap + v * P.stopTime, room = ds - spare, vcap = Math.sqrt(vo * vo + 2 * P.stopDecel * Math.max(0, room));
-          const on = this.stopCheck === true || this.cooling || !!tr.edge, limiting = on && vcap < v + 2;   // off by default (switchable in the diagnostics panel), always on where the road is narrow
+          const spare = (P.stopGap + v * P.stopTime) * (o === this.passCar ? 0.35 : straight && this.block > 1 ? 0.3 : this.block > 1 && !this.opening ? 0.5 : 1), room = ds - spare, vcap = Math.sqrt(vo * vo + 2 * P.stopDecel * Math.max(0, room));
+          const on = this.stopCheck === true || this.cooling, limiting = on && vcap < v + 2;   // default set per circuit, switchable in the diagnostics panel
           if (limiting) { this.followSpeed = Math.min(this.followSpeed ?? 1e9, vcap); if (D) D.rel.push({ car: o, kind: 'following' }); }
           // diagnostics: the distance it needs to get down to the other car's speed, against the gap it has
           if (D && (!D.stop || vcap < D.stop.vcap)) D.stop = { car: o, ds, vo, vcap, limiting, on, need: spare + (v * v - vo * vo) / (2 * P.stopDecel), spare };
@@ -164,20 +175,28 @@ export class AIDriver {
         want += lat > 0 ? -1.6 : 1.6;
         if (D) D.rel.push({ car: o, kind: 'alongside' });
         // into a corner side by side, the car on the outside gives way (unless clearly ahead)
-        if (kAhead !== 0 && Math.sign(lat) === kAhead && ds > -3) this.followSpeed = Math.min(this.followSpeed ?? 1e9, v * 0.9);
+        if (kAhead !== 0 && Math.sign(lat) === kAhead && ds > (this.plans ? -4.6 : -3)) this.followSpeed = Math.min(this.followSpeed ?? 1e9, Math.max(v * 0.9, (o.vfw || 0) - 2.5));   // just enough to drop behind, not on and on
       } else if (ds >= 6 && ds < 45 && Math.abs(lat) < 2.6) {
         const closing = v - Math.max(0, o.vfw || 0);
         if (closing > -1) {
           const myLine = tr.lineOffset(me.s + 30);
           // pass on the side with more room, if fast enough; otherwise follow
           const roomL = (o.t + tr.half), roomR = (tr.half - o.t);
-          const side = roomR > roomL ? 1 : -1;
-          if (closing > (this.opening ? 6 : P.passClosing) && Math.max(roomL, roomR) > 3.6 && this.aggression > 0.2) {
+          let side = roomR > roomL ? 1 : -1;
+          if (this.plans) {
+            if (ds < 40 && this.targetSpeed(me.s + 20) > (o.vfw || 0) + 0.5) this.block += dt * 1.3;
+            if (straight && !this.passCar && ds < 16 + Math.max(0, closing) * 2 && this.block > 2 - 2 * this.aggression && this.aggression > 0.2) { this.passCar = o; this.passT = 8; this.passSide = inside && (inside > 0 ? roomR : roomL) > 3.6 ? inside : side; this.block = 0; }
+          }
+          if (o === this.passCar) {
+            if (inside && ds > 9 && (inside > 0 ? roomR : roomL) > 4) this.passSide = inside;   // change its mind until nearly alongside: the inside is worth having
+            want += (o.t + this.passSide * P.passWidth) - (myLine + this.lineBias);
+            if (D) D.rel.push({ car: o, kind: 'passing', side: this.passSide });
+          } else if (closing > (this.opening || (this.plans && straight) ? 6 : P.passClosing) && Math.max(roomL, roomR) > 3.6 && this.aggression > 0.2) {
             want += (o.t + side * P.passWidth) - (myLine + this.lineBias);
             if (D) D.rel.push({ car: o, kind: 'passing', side });
           } else {
-            const tgap = ds / Math.max(v, 5);
-            if (tgap < P.followGap && !(this.opening && closing <= 0)) this.followSpeed = Math.min(this.followSpeed ?? 1e9, Math.max(0, (o.vfw || 0) - (P.followGap - tgap) * 6));
+            const tgap = ds / Math.max(v, 5), P0 = P.followGap, fg = P0 * (straight ? (this.block > 1 ? 0.12 : 0.3) : this.block > 1 && !this.opening ? 0.4 : 1);
+            if (tgap < fg && !(this.opening && closing <= 0)) this.followSpeed = Math.min(this.followSpeed ?? 1e9, Math.max(0, (o.vfw || 0) - (fg - tgap) * 6));
             if (D) D.rel.push({ car: o, kind: tgap < P.followGap ? 'following' : 'watching' });
           }
         } else if (D) D.rel.push({ car: o, kind: 'watching' });
@@ -186,7 +205,7 @@ export class AIDriver {
       }
     }
     // a queue on a narrow road keeps rolling: each driver easing off a little more than the last would stop the tail of the field
-    if (tr.edge && this.followSpeed !== null && !this.cooling) this.followSpeed = Math.max(this.followSpeed, clamp((near - 5.5) * 3, 0, 14));
+    if (this.queueing && this.followSpeed !== null && !this.cooling) this.followSpeed = Math.max(this.followSpeed, clamp((near - 5.5) * 3, 0, 14));
     want = clamp(want, -tr.half * 1.4, tr.half * 1.4);
     this.overtake += (want - this.overtake) * Math.min(1, dt * 1.6);
   }
@@ -233,20 +252,20 @@ export class AIDriver {
     const s = car.s;
     // --- steering (pure pursuit on racing line + lateral bias)
     let Ld = P.lookBase + v * P.lookGain;
-    if (tr.edge) for (let d = 4; d < Ld; d += 4) { const k = Math.abs(tr.lineK(s + d)); if (k > 1 / 60) Ld = Math.min(Ld, Math.max(5.5, d, 0.5 / k)); }   // hairpin: aim closer
+    if (this.pathCtl) for (let d = 4; d < Ld; d += 4) { const k = Math.abs(tr.lineK(s + d)); if (k > 1 / 60) Ld = Math.min(Ld, Math.max(5.5, d, 0.5 / k)); }   // hairpin: aim closer
     const sT = s + Ld;
     this.cooling = !!(car.timing && car.timing.finished);   // cool-down lap: always use the stopping-distance check
     // narrow road circuits: the whole field reaches the first bends together, so mind the car in front until it strings out
-    this.opening = !!tr.edge && this.gridT != null;
+    this.opening = this.opener && this.gridT != null;
     this.traffic(dt, world, v);
     let off = tr.lineOffset(sT) + this.lineBias + this.overtake;
     // off the grid: hold our lane, then filter onto the racing line before the braking zone for Copse
     let startPhase = 0;
     if (this.gridT != null) {
-      const L = tr.length, ahead = s > L / 2 ? s - L : s, u = clamp((ahead - 15) / (tr.edge ? 300 : 110), 0, 1), w = u * u * (3 - 2 * u);
+      const L = tr.length, ahead = s > L - 400 ? s - L : s, u = clamp((ahead - 15) / this.mergeLen, 0, 1), w = u * u * (3 - 2 * u);
       off = (this.gridT + this.overtake * 0.5) * (1 - w) + off * w;
       startPhase = 1 - clamp((ahead - 150) / 300, 0, 1);
-      if (ahead > (tr.edge ? 2300 : 450)) this.gridT = null;
+      if (ahead > this.openLen) this.gridT = null;
     }
     // corridor: never steer into the lane of a car alongside
     if (world && world.cars.length > 1) {
@@ -277,7 +296,7 @@ export class AIDriver {
     delta += (expected - yawRate) * P.yawDamp;
     // narrow, fast road circuits: track the line itself. Feed the line's own curvature forward, close on it with
     // critically damped position and heading feedback, and let a slow term learn the car's understeer
-    if (tr.edge && v > 5) {
+    if (this.pathCtl && v > 5) {
       const o = clamp(off, -lim, lim), sp = s + v * 0.18, slope = (tr.lineOffset(sp + 6) - tr.lineOffset(sp - 6)) / 12;
       const f = tr.frameAt(s, this._g || (this._g = {})), vh = Math.atan2(car.vel.z, car.vel.x);
       const here = tr.lineOffset(s) + (o - tr.lineOffset(sT));                  // where on the road to be right now
@@ -314,6 +333,12 @@ export class AIDriver {
       if (this.coolFrom == null) this.coolFrom = Math.max(v, COOL_SPEED);
       const since = world.time - (car.timing.finishTime ?? world.time);
       vt = Math.min(vt, Math.max(COOL_SPEED, this.coolFrom - COOL_DECEL * since)); cool = true;
+    }
+    if (this.plans) {
+      // form: nobody drives every lap alike (about ±1%, drifting over a minute or two)
+      if (this.formA == null) { this.formA = Math.random() * 6.28; this.formW = 0.05 + Math.random() * 0.05; }
+      vt *= 1 + 0.011 * Math.sin((world ? world.time : 0) * this.formW + this.formA) - 0.004;
+      if (this.passCar) vt *= 1.025;       // committed: brakes a touch later
     }
     if (this.followSpeed !== null) vt = Math.min(vt, this.followSpeed);
     if (world && world.raceState === 'grid') vt = 0;
