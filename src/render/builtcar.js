@@ -1,24 +1,32 @@
-// Esferair 312/67 — built in Blender (tools/blender/esf_model.py → src/assets/esferair-312-67-game.glb), with its
-// textures baked in. Built once per car definition in the same "model space" as the Linus glTF (x = car's left,
-// y up, z forward, ground y = 0, front axle at z = ZF), so carmodel.js can place, steer and animate it like the Linus.
+// The cars modelled in Blender (tools/blender/*_model.py → src/assets/*-game.glb), with their textures baked in: the
+// Esferair 312/67 and the Brabant BT24. Built once per car definition in the same "model space" as the Linus glTF
+// (x = car's left, y up, z forward, ground y = 0), so carmodel.js can place, steer and animate them like the Linus.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import glb from '../assets/esferair-312-67-game.glb';
+import esferairGlb from '../assets/esferair-312-67-game.glb';
+import brabantGlb from '../assets/brabant-bt24-game.glb';
 
-export const FER = { zF: 1.2, yF: 0.287, rF: 0.287, rR: 0.318 };
+// per model: node name prefix, where the front axle and tyres are, tach [full scale, red, amber], mirror glass size
+// (w, h), the race numbers (colour, then [position, facing, up, size, depth] on the flanks and nose)
+export const BUILT = {
+  ferrari312: { glb: esferairGlb, prefix: 'F312', zF: 1.2, yF: 0.287, rF: 0.287, rR: 0.318, tach: [12000, 10800, 10300], mirror: [0.094, 0.065], ink: '#f7f5ee', dialX: 0.169,
+    decals: [[[0.36, 0.385, 0.075], [1, 0, 0], [0, 1, 0], 0.34, 0.16], [[-0.36, 0.385, 0.075], [-1, 0, 0], [0, 1, 0], 0.34, 0.16], [[0, 0.47, 1.53], [0, 1, 0.12], [0, 0, -1], 0.26, 0.14]] },
+  bt24: { glb: brabantGlb, prefix: 'BT24', zF: 1.194, yF: 0.29, rF: 0.29, rR: 0.318, tach: [10000, 8500, 8000], mirror: [0.076, 0.076], ink: '#141414', dialX: 0.163,
+    decals: [[[0.32, 0.385, -0.055], [1, 0, 0], [0, 1, 0], 0.27, 0.16], [[-0.32, 0.385, -0.055], [-1, 0, 0], [0, 1, 0], 0.27, 0.16], [[0, 0.48, 1.585], [0, 1, 0.13], [0, 0, -1], 0.3, 0.14]] },
+};
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // ------------------------------------------------------------------ materials: the model's own, lit by the game's sky
-let M = null;
-function mats(env) {
-  if (M) return M;
-  const ENV = { chrome: 1.1, alu: 0.9, mirror: 1.2, mag: 0.9, paint: 0.9, tyreF: 0.15, tyreR: 0.15, black: 0.3, rubber: 0.15, crackle: 0.25, leather: 0.3, overalls: 0.25, glove: 0.25, cloth: 0.35 };
-  M = {};
-  for (const k in SRC_MATS) {
-    const m = SRC_MATS[k];
+const MATS = {};
+function mats(model, env) {
+  if (MATS[model]) return MATS[model];
+  const ENV = { chrome: 1.1, alu: 0.9, mirror: 1.2, mag: 0.9, paint: 0.9, tyreF: 0.15, tyreR: 0.15, black: 0.3, rubber: 0.15, crackle: 0.25, leather: 0.3, overalls: 0.25, glove: 0.25, cloth: 0.35, gold: 0.9, vinyl: 0.3, wheeldark: 0.5 };
+  const M = MATS[model] = {};
+  for (const k in SRC_MATS[model]) {
+    const m = SRC_MATS[model][k];
     m.envMap = env; m.envMapIntensity = ENV[k] ?? 0.6;
     for (const t of [m.map, m.normalMap]) if (t) t.anisotropy = 8;
     if (k === 'glass') { m.transparent = true; m.depthWrite = false; }
@@ -27,28 +35,31 @@ function mats(env) {
   return M;
 }
 
-// white race numerals (condensed, period sign-writer style) on a transparent ground
-export function numeralTex(num) {
+// race numerals (condensed, period sign-writer style) on a transparent ground
+export function numeralTex(num, ink = '#f7f5ee') {
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
-  x.clearRect(0, 0, 256, 256); x.fillStyle = '#f7f5ee'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.clearRect(0, 0, 256, 256); x.fillStyle = ink; x.textAlign = 'center'; x.textBaseline = 'middle';
   x.save(); x.translate(128, 136); x.scale(num.length > 1 ? 0.6 : 0.78, 1.08);
-  x.font = '900 220px "Arial Black","Helvetica Neue",Arial,sans-serif'; x.lineJoin = 'round'; x.strokeStyle = '#f7f5ee'; x.lineWidth = 18; x.strokeText(num, 0, 0); x.fillText(num, 0, 0); x.restore();
+  x.font = '900 220px "Arial Black","Helvetica Neue",Arial,sans-serif'; x.lineJoin = 'round'; x.strokeStyle = ink; x.lineWidth = 18; x.strokeText(num, 0, 0); x.fillText(num, 0, 0); x.restore();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 // ------------------------------------------------------------------ the model (built in Blender: tools/blender/esf_model.py)
-let SRC = null;
-const SRC_MATS = {};
-export async function loadFerrariModel() {
-  if (SRC) return SRC;
+const SRC = {}, SRC_MATS = {};
+async function loadOne(model) {
+  const { glb, prefix } = BUILT[model];
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); await MeshoptDecoder.ready;
   // textures as <img> rather than fetched blobs: a strict page policy can block fetch() of blob: URLs
   const bitmap = window.createImageBitmap; window.createImageBitmap = undefined;
   const loading = loader.parseAsync(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '');
   window.createImageBitmap = bitmap;
   const gltf = await loading;
-  gltf.scene.traverse(o => { if (o.isMesh) SRC_MATS[o.material.name] = o.material; });
-  SRC = gltf.scene.getObjectByName('F312_Root') || gltf.scene; SRC.updateMatrixWorld(true);
-  return SRC;
+  SRC_MATS[model] = {};
+  gltf.scene.traverse(o => { if (o.isMesh) SRC_MATS[model][o.material.name] = o.material; });
+  SRC[model] = gltf.scene.getObjectByName(prefix + '_Root') || gltf.scene; SRC[model].updateMatrixWorld(true);
+}
+let loaded = null;
+export function loadBuiltCars() {
+  return loaded || (loaded = (async () => { for (const model in BUILT) await loadOne(model); })());   // one at a time: each swaps createImageBitmap
 }
 // a mesh's geometry in `ref`'s space as plain float attributes (the packed file stores quantised integers)
 const _inv = new THREE.Matrix4(), _mm = new THREE.Matrix4();
@@ -78,42 +89,41 @@ function collect(node, ref, skip = null) {
 // The driver's head (open-face helmet, face, goggles) as [geo, materialKey] in model space, centred on the
 // helmet: shared with the Linus so both drivers wear the same kit.
 export const HELMET_CENTRE = [0, 0.75, -0.135];
-export function driverHeadParts() { return collect(SRC.getObjectByName('F312_Head'), SRC); }
+export function driverHeadParts() { const R = SRC.ferrari312; return collect(R.getObjectByName('F312_Head'), R); }
 
 // ------------------------------------------------------------------ the parts list
 // Returns { stat: [[geo, matKey]], wheels: {FL:{spin:[], fixed:[]}, …}, steer: {matrix, parts, wrists}, shoulders, elbows,
 //           helmet: [[geo, key]], mirrors: [pos], dash: {matrix, faceZ, gauges}, dashGeo, decals }
 const CACHE = new Map();
-const SUBS = ['F312_Head', 'F312_Steer', 'F312_Dash', 'F312_Arms', 'F312_MirrorGlass', ...['FL', 'FR', 'RL', 'RR'].flatMap(c => ['F312_Wheel_' + c, 'F312_Upright_' + c])];
+const subs = (P) => new Set([P + '_Head', P + '_Steer', P + '_Dash', P + '_Arms', P + '_MirrorGlass', ...['FL', 'FR', 'RL', 'RR'].flatMap(c => [P + '_Wheel_' + c, P + '_Upright_' + c])]);
 function parts(def) {
   if (CACHE.has(def.id)) return CACHE.get(def.id);
-  const R = SRC, node = (n) => R.getObjectByName(n), local = (n) => { const o = node(n); return new THREE.Matrix4().copy(R.matrixWorld).invert().multiply(o.matrixWorld); };
-  const out = { stat: collect(R, R, new Set(SUBS)), helmet: collect(node('F312_Head'), R), wheels: {} };
-  for (const c of ['FL', 'FR', 'RL', 'RR']) out.wheels[c] = { spin: collect(node('F312_Wheel_' + c), node('F312_Wheel_' + c)), fixed: collect(node('F312_Upright_' + c), node('F312_Upright_' + c)) };
-  out.mirrors = ['L', 'R'].map(s => new THREE.Vector3().setFromMatrixPosition(local('F312_Mirror_' + s)));
+  const spec = BUILT[def.model], P = spec.prefix, R = SRC[def.model], node = (n) => R.getObjectByName(P + '_' + n), local = (n) => { const o = node(n); return new THREE.Matrix4().copy(R.matrixWorld).invert().multiply(o.matrixWorld); };
+  const out = { stat: collect(R, R, subs(P)), helmet: collect(node('Head'), R), wheels: {} };
+  for (const c of ['FL', 'FR', 'RL', 'RR']) out.wheels[c] = { spin: collect(node('Wheel_' + c), node('Wheel_' + c)), fixed: collect(node('Upright_' + c), node('Upright_' + c)) };
+  out.mirrors = ['L', 'R'].map(s => new THREE.Vector3().setFromMatrixPosition(local('Mirror_' + s)));
   // arms: shoulder, rest elbow; the wrists ride on the steering wheel (given here in its frame)
   out.shoulders = [V(0.175, 0.605, -0.19), V(-0.175, 0.605, -0.19)];
   out.elbows = [V(0.235, 0.49, -0.07), V(-0.235, 0.49, -0.07)];
-  const sm = local('F312_Steer'), inv = sm.clone().invert();
-  out.steer = { matrix: sm, parts: collect(node('F312_Steer'), node('F312_Steer')), wrists: [V(0.15, 0.575, 0.055).applyMatrix4(inv), V(-0.15, 0.575, 0.055).applyMatrix4(inv)] };
+  const sm = local('Steer'), inv = sm.clone().invert();
+  out.steer = { matrix: sm, parts: collect(node('Steer'), node('Steer')), wrists: [V(0.15, 0.575, 0.055).applyMatrix4(inv), V(-0.15, 0.575, 0.055).applyMatrix4(inv)] };
   // dash: the dials are printed on the model, so only live needles are added. [x, y, radius, angle at zero, angle at
   // full scale] in the panel's frame (+x is the driver's left; angles clockwise from 12 o'clock as the driver sees them)
   const D = Math.PI / 180;
-  out.dash = { matrix: local('F312_Dash'), faceZ: -0.0095, printed: true,
+  out.dash = { matrix: local('Dash'), faceZ: -0.0095, printed: true,
     gauges: { tach: [0, 0.002, 0.052, -140 * D, 140 * D], oil: [0.1, 0.002, 0.030, -130 * D, 130 * D], water: [-0.1, 0.002, 0.030, -120 * D, 120 * D],
-      amps: [0.169, -0.012, 0.025, -120 * D, 120 * D], fuel: [-0.169, -0.012, 0.025, -110 * D, 110 * D] } };
-  out.dashGeo = collect(node('F312_Dash'), node('F312_Dash'));
-  out.glass = collect(node('F312_MirrorGlass'), R);   // the player's car shows a live picture there instead
+      amps: [spec.dialX, -0.012, 0.025, -120 * D, 120 * D], fuel: [-spec.dialX, -0.012, 0.025, -110 * D, 110 * D] } };
+  out.dashGeo = collect(node('Dash'), node('Dash'));
+  out.glass = collect(node('MirrorGlass'), R);   // the player's car shows a live picture there instead
   // race numbers painted onto the tub: on the flanks and across the nose
-  const tub = collect(node('F312_Tub'), R).map(([g]) => g); const body = tub.length > 1 ? mergeGeometries(tub) : tub[0];
+  const tub = collect(node('Tub'), R).map(([g]) => g); const body = tub.length > 1 ? mergeGeometries(tub) : tub[0];
   const bm = new THREE.Mesh(body); bm.updateMatrixWorld(true);
   const decal = (pos, dir, up, size, depth) => {
     dir.normalize(); up.addScaledVector(dir, -up.dot(dir)).normalize();
     const e = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, dir), up, dir));
     const g = new DecalGeometry(bm, pos, e, V(size, size, depth)); return g.attributes.position.count ? g : null;
   };
-  out.decals = [decal(V(0.36, 0.385, 0.075), V(1, 0, 0), V(0, 1, 0), 0.34, 0.16), decal(V(-0.36, 0.385, 0.075), V(-1, 0, 0), V(0, 1, 0), 0.34, 0.16),
-    decal(V(0, 0.47, 1.53), V(0, 1, 0.12), V(0, 0, -1), 0.26, 0.14)].filter(Boolean);
+  out.decals = spec.decals.map(([p, d, u, size, depth]) => decal(V(...p), V(...d), V(...u), size, depth)).filter(Boolean);
   CACHE.set(def.id, out);
   return out;
 }
@@ -133,12 +143,12 @@ function mergeBy(list) {
 const MERGED = new Map();
 
 // Build the visual for one car. Returns pieces for carmodel.buildCar to wire up.
-export function buildFerrari(def, livery, full, env) {
-  const mm = mats(env), p = parts(def);
-  const paint = mm.paint;                      // the red, rivets and panel joints are in the texture
+export function buildBuiltCar(def, livery, full, env) {
+  const mm = mats(def.model, env), p = parts(def), spec = BUILT[def.model];
+  const paint = mm.paint;                      // the colour, rivets and panel joints are in the texture
   const helmet = mm.helmet.clone(); helmet.color.set(livery.helmet || '#f0efe8');
   const matOf = (k) => (k === 'paint' ? paint : k === 'helmet' ? helmet : mm[k] || mm.black);
-  const src = new THREE.Group(); src.name = 'F312_Root';
+  const src = new THREE.Group(); src.name = spec.prefix + '_Root';
   const mesh = (g, k) => { const m = new THREE.Mesh(g, matOf(k)); m.castShadow = k !== 'glass' && k !== 'gauges'; return m; };
   let key = def.id;
   if (!MERGED.has(key)) MERGED.set(key, { stat: mergeBy(p.stat), helmet: mergeBy(p.helmet), steer: mergeBy(p.steer.parts), dash: mergeBy(p.dashGeo), glass: mergeBy(p.glass),
@@ -147,7 +157,7 @@ export function buildFerrari(def, livery, full, env) {
   for (const k in G.stat) src.add(mesh(G.stat[k], k));
   if (!full) for (const k in G.glass) src.add(mesh(G.glass[k], k));
   const head = new THREE.Group(); for (const k in G.helmet) head.add(mesh(G.helmet[k], k)); src.add(head);
-  const rm = new THREE.MeshStandardMaterial({ map: numeralTex(livery.number || '8'), transparent: true, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -4, depthWrite: false, envMap: env, envMapIntensity: 0.4 });
+  const rm = new THREE.MeshStandardMaterial({ map: numeralTex(livery.number || '8', spec.ink), transparent: true, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -4, depthWrite: false, envMap: env, envMapIntensity: 0.4 });
   for (const g of p.decals) src.add(new THREE.Mesh(g, rm));
   const dash = new THREE.Group(); p.dash.matrix.decompose(dash.position, dash.quaternion, dash.scale); for (const k in G.dash) dash.add(mesh(G.dash[k], k)); src.add(dash);
   const steer = new THREE.Group(); p.steer.matrix.decompose(steer.position, steer.quaternion, steer.scale);

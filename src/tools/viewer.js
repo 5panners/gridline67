@@ -1,8 +1,9 @@
 // Studio viewer for car models: the car alone, white cyclorama, camera presets for reference matching.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { buildFerrari, FER, loadFerrariModel } from '../render/ferrari312.js';
-import def from '../data/cars/ferrari312.js';
+import { buildBuiltCar, BUILT, loadBuiltCars } from '../render/builtcar.js';
+import ferrari312 from '../data/cars/ferrari312.js';
+import bt24 from '../data/cars/bt24.js';
 
 const q = new URLSearchParams(location.search);
 const W = +q.get('w') || 866, H = +q.get('h') || 402;
@@ -17,9 +18,10 @@ const sun = new THREE.DirectionalLight(0xffffff, 1.1); sun.position.set(3, 8, 4)
 Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 }); sun.shadow.radius = 6; scene.add(sun);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity: 0.22 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
+const def = q.get('car') === 'bt24' ? bt24 : ferrari312, FER = BUILT[def.model];
 const livery = Object.assign({}, def.livery, { number: q.get('n') || '18' });
-loadFerrariModel().then(() => {
-const F = buildFerrari(def, livery, true, env);
+loadBuiltCars().then(() => {
+const F = buildBuiltCar(def, livery, true, env);
 const car = new THREE.Group(); car.add(F.src); scene.add(car);
 if (q.get('driver') !== '1') { F.head.visible = false; F.src.traverse(o => { if (o.isMesh && o.material && /overalls|skin|glove/.test(o.material.name)) o.visible = false; }); for (const w of F.wrists) w.visible = false; }
 const hubs = { FL: [def.trackF / 2, FER.rF, FER.zF], FR: [-def.trackF / 2, FER.rF, FER.zF], RL: [def.trackR / 2, FER.rR, FER.zF - def.wheelbase], RR: [-def.trackR / 2, FER.rR, FER.zF - def.wheelbase] };

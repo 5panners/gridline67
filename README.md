@@ -1,6 +1,6 @@
 # Redline 67
 
-A browser F1 racing sim set in the 1960s: the Linus 49 and Esferair 312/67 at Silverwood, 1967.
+A browser F1 racing sim set in the 1960s: the Linus 49, Esferair 312/67 and Brabant BT24 at Silverwood, 1967.
 
 **Play:** https://5panners.github.io/gridline67/ (GitHub Pages; `docs/index.html` is the built game, written by `node tools/build.mjs`)
 Three.js rendering, a 1 kHz physics model with Magic Formula tyres, and Web Audio engine sound.
@@ -24,3 +24,13 @@ Arrows/WASD to drive · R recover · N sound tuner · G car setup · Esc pause
 - `tools/blender/esferair-312-67.blend`: editable copy.
 - `dist/showroom.html` (also `docs/showroom.html`): orbit viewer.
 - Rebuild: `PY=<python with bpy> sh tools/blender/esf_build.sh && node tools/build.mjs`.
+
+## Brabant BT24
+
+`tools/blender/bt24_body.py` (body shape), `bt24_tex.py` (paint, tyres, dials) and `bt24_model.py` (geometry, ~28k
+triangles) build `src/assets/brabant-bt24.glb` (standalone) and `brabant-bt24-game.glb` (what the game loads):
+
+    PY=python-with-bpy sh tools/blender/bt24_build.sh
+
+`tools/blender/carlib.py` holds what both built cars share. The game loads them through `src/render/builtcar.js`;
+the car's physics is in `src/data/cars/bt24.js`.

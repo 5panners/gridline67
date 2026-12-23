@@ -33,7 +33,8 @@ button{font:inherit;cursor:pointer}
 .card div{background:var(--green2);padding:12px 14px;border-left:4px solid var(--gold)}
 .card b{display:block;font:700 19px/1.15 "Oswald",sans-serif;text-transform:uppercase}
 .card span{opacity:.8;font-size:14px}
-.cars{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cars{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+@media (max-width:560px){.cars{grid-template-columns:1fr}}
 .carpick{display:flex;flex-direction:column;text-align:left;padding:0;border:2px solid rgba(241,233,210,.35);background:var(--green2);color:var(--cream);border-radius:3px;overflow:hidden;cursor:pointer;font:inherit;transition:border-color .15s,transform .15s}
 .carpick img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;filter:saturate(.85) brightness(.85)}
 .carpick .t{padding:9px 12px 11px;display:flex;flex-direction:column;gap:2px}
@@ -109,7 +110,7 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
 <canvas id="gl"></canvas>
 <div id="menu">
   <div id="poster" aria-hidden="true">
-    <img class="hero" id="hero" src="__POSTER__" alt="" data-ferrari312="__ASSET_poster-ferrari312.jpg__">
+    <img class="hero" id="hero" src="__POSTER__" alt="" data-ferrari312="__ASSET_poster-ferrari312.jpg__" data-bt24="__ASSET_poster-bt24.jpg__">
     <div class="grain"></div>
     <div class="stamp"><div class="kick">Grand Prix racing · the 1960s</div><h1>Redline 67</h1></div>
     <div class="caption"><span class="no" id="posterNo">5</span><div><b>British Grand Prix</b><br>Silverwood · 15 July 1967 · 80 laps</div></div>
@@ -120,6 +121,7 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
     <div><p class="label" id="carLabel">Your car</p><div class="cars" id="cars" role="radiogroup" aria-labelledby="carLabel">
       <button class="carpick" role="radio" aria-checked="true" data-car="lotus49"><img src="__ASSET_thumb-lotus49.jpg__" alt=""><span class="t"><b>Linus 49</b><span>Kentblock DFV V8 · 408 bhp · 501 kg</span><em>Light and torquey — hits hard at 6,500 rpm</em></span></button>
       <button class="carpick" role="radio" aria-checked="false" data-car="ferrari312"><img src="__ASSET_thumb-ferrari312.jpg__" alt=""><span class="t"><b>Esferair 312/67</b><span>Tran 242 V12 · ~390 bhp · 540 kg</span><em>Screams to 10,800 rpm — softer low down</em></span></button>
+      <button class="carpick" role="radio" aria-checked="false" data-car="bt24"><img src="__ASSET_thumb-bt24.jpg__" alt=""><span class="t"><b>Brabant BT24</b><span>Ripley V8 · ~335 bhp · 517 kg</span><em>Small and forgiving — pulls from low down</em></span></button>
     </div><input type="hidden" id="car" value="lotus49"></div>
     <div class="card"><div><b>Silverwood GP</b><span>4.711 km · clockwise · 8 corners · lap record ~1:27</span></div></div>
     <div class="row"><button class="go" id="start">Start engine</button><button class="go alt" id="lapsBtn">Lap times</button><span id="note" style="font-size:14px;opacity:.75">Best with headphones. Runs entirely in your browser.</span></div>

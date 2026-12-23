@@ -56,9 +56,10 @@ function buildMenu() {
   // car picker: cards act as a radio group; choosing one updates the specs, description and poster
   const CAR_TEXT = {
     lotus49: { no: '5', spec: 'Kentblock DFV 2,993 cc V8 · 408 bhp · 501 kg · ZF 5-speed', lede: 'A Kentblock V8 behind your shoulders and cross-ply tyres that warn you before they let go.' },
+    bt24: { no: '2', spec: 'Ripley RB740 2,996 cc V8 · ~335 bhp · 517 kg · Hewland 5-speed', lede: 'A compact V8 that pulls from low down, in a small, light car on cross-ply tyres that warn you before they let go.' },
     ferrari312: { no: '8', spec: 'Tran 242 2,989 cc 60° V12 · ~390 bhp · 540 kg · Esferair 5-speed', lede: 'A 60° V12 screaming to 10,800 rpm behind you and cross-ply tyres that warn you before they let go.' },
   };
-  const hero = $('hero'), heroSrc = { lotus49: hero.src, ferrari312: hero.dataset.ferrari312 }, ledeBase = $('lede').textContent.replace(/A Kentblock V8.*$/, '');
+  const hero = $('hero'), heroSrc = { lotus49: hero.src, ferrari312: hero.dataset.ferrari312, bt24: hero.dataset.bt24 }, ledeBase = $('lede').textContent.replace(/A Kentblock V8.*$/, '');
   const picks = [...document.querySelectorAll('.carpick')];
   const pickCar = (id, focus) => {
     if (!CARS[id]) id = 'lotus49';

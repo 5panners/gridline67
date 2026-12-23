@@ -11,7 +11,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js';
 import { roundel, tachFace, smallGauge } from './textures.js';
 import glb from '../assets/lotus49.glb';
-import { buildFerrari, FER, loadFerrariModel, driverHeadParts, HELMET_CENTRE } from './ferrari312.js';
+import { buildBuiltCar, BUILT, loadBuiltCars, driverHeadParts, HELMET_CENTRE } from './builtcar.js';
 import { addFarModel, updateLod, lodReady } from './carlod.js';
 
 const MODEL = { zF: 1.2065, yF: 0.303, rF: 0.302, rR: 0.333 };
@@ -23,7 +23,7 @@ let P = null;
 export async function loadCarModel(renderer) {
   if (P) return P;
   await lodReady;
-  await loadFerrariModel();
+  await loadBuiltCars();
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   await MeshoptDecoder.ready;
   // textures as <img> rather than fetched blobs: a strict page policy can block fetch() of blob: URLs
@@ -222,7 +222,7 @@ function buildShared(scene, env) {
 // ------------------------------------------------------------------ cars
 export function buildCar(car, livery, { lod = 0 } = {}) {
   if (!P) throw new Error('car model not loaded');
-  const vis = car.def.model === 'ferrari312' ? buildFerrariCar(car, livery, lod) : buildLotusCar(car, livery, lod);
+  const vis = BUILT[car.def.model] ? buildBlenderCar(car, livery, lod) : buildLotusCar(car, livery, lod);
   if (lod > 0) addFarModel(vis, car.def.model || 'lotus49', P.env);   // rivals: one merged mesh when far away
   addBrakeLight(vis, car);   // after the merge, so it stays its own (glowing) part at any distance
   return vis;
@@ -345,20 +345,21 @@ function buildLotusCar(car, livery, lod) {
   return vis;
 }
 
-// Procedural Esferair 312/67: same rig as the Linus (model-space parts, pivots, IK arms, mirrors, contact shadow)
-function buildFerrariCar(car, livery, lod) {
+// The Blender-built cars (Esferair, Brabant): same rig as the Linus (model-space parts, pivots, IK arms, mirrors, contact shadow)
+function buildBlenderCar(car, livery, lod) {
+  const M = BUILT[car.def.model];
   const root = new THREE.Group();
   const model = new THREE.Group(); model.rotation.y = Math.PI / 2; root.add(model);
   const wf = car.wheels.find(w => w.front);
-  model.position.set(wf.hp.x - FER.zF, wf.hp.y - FER.yF, 0);
+  model.position.set(wf.hp.x - M.zF, wf.hp.y - M.yF, 0);
   const full = lod === 0;
-  const F = buildFerrari(car.def, livery, full, P.env), src = F.src;
+  const F = buildBuiltCar(car.def, livery, full, P.env), src = F.src;
   model.add(src);
-  const vis = { root, model, wheels: [], mirrors: [], helmet: F.head, steer: null, arms: null, dash: { group: F.dash, spec: F.dashSpec, tach: [12000, 10800, 10300] } };
+  const vis = { root, model, wheels: [], mirrors: [], helmet: F.head, steer: null, arms: null, dash: { group: F.dash, spec: F.dashSpec, tach: M.tach } };
   for (const w of car.wheels) {
     const c = (w.front ? 'F' : 'R') + (w.side > 0 ? 'R' : 'L');
     const pivot = new THREE.Group(); pivot.position.copy(w.hp); root.add(pivot);
-    const ori = new THREE.Group(); ori.rotation.y = Math.PI / 2; ori.scale.setScalar(w.R / (w.front ? FER.rF : FER.rR)); pivot.add(ori);
+    const ori = new THREE.Group(); ori.rotation.y = Math.PI / 2; ori.scale.setScalar(w.R / (w.front ? M.rF : M.rR)); pivot.add(ori);
     const spin = F.wheels[c].spin; ori.add(spin); ori.add(F.wheels[c].fixed);
     vis.wheels.push({ w, pivot, spin });
   }
@@ -375,7 +376,7 @@ function buildFerrariCar(car, livery, lod) {
     vis.arms = arms;
     for (const p of F.mirrors) {
       const g = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), new THREE.MeshBasicMaterial({ color: 0x8a8a8a }));
-      g.scale.set(0.094, 0.065, 1); g.rotation.y = Math.PI; g.position.copy(p).add(new THREE.Vector3(0, 0, -0.002)); src.add(g); vis.mirrors.push(g);   // fills the 95 x 66 mm chrome head
+      g.scale.set(M.mirror[0], M.mirror[1], 1); g.rotation.y = Math.PI; g.position.copy(p).add(new THREE.Vector3(0, 0, -0.002)); src.add(g); vis.mirrors.push(g);   // fills the bullet head
     }
   }
   vis.shadow = new THREE.Mesh(contactGeo(), contactMat().clone());
@@ -469,7 +470,7 @@ export function buildCockpit(car, vis) {
   };
 }
 
-// gauges on a car-supplied dash (Esferair): same faces and needles, own positions and tach range
+// gauges on a car-supplied dash (the Blender-built cars): same faces and needles, own positions and tach range
 let bezelMat = null;
 function buildDashGauges(car, vis, g) {
   vis.dash.group.add(g);
