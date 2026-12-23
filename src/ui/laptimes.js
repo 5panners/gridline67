@@ -46,7 +46,8 @@ const CSS = `
 @media (max-width:640px){#lapsBox .cols{grid-template-columns:1fr}}
 `;
 
-export function buildLapTimes({ track, cars }) {
+export function buildLapTimes({ track: first, cars }) {
+  let track = first;
   let store = load();
   const save = () => { try { localStorage.setItem(LS, JSON.stringify(store)); } catch {} };
   const list = (carId) => store[key(track.id, carId)] || [];
@@ -89,6 +90,8 @@ export function buildLapTimes({ track, cars }) {
   window.addEventListener('keydown', (e) => { if (!box.classList.contains('hidden') && e.code === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); api.close(); } }, true);
 
   const api = {
+    /** the circuit whose times are shown and recorded */
+    setTrack(t) { track = t; q('.sub').textContent = `${t.name || 'Circuit'} · kept in this browser`; },
     get open() { return !box.classList.contains('hidden'); },
     show(id, closed) { if (id && cars[id]) carId = id; onClose = closed || null; store = load(); render(); box.classList.remove('hidden'); },
     close() { box.classList.add('hidden'); const f = onClose; onClose = null; if (f) f(); },

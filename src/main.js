@@ -20,6 +20,7 @@ import { buildTuner } from './ui/tuner.js';
 import { buildBotDiag } from './ui/botdiag.js';
 import { buildLapTimes } from './ui/laptimes.js';
 import { buildSetup, setupDef } from './ui/setup.js';
+import { buildArdennes } from './render/ardennes.js';
 import { gridPan } from './render/gridpan.js';
 
 const $ = (id) => document.getElementById(id);
@@ -45,12 +46,13 @@ let era = ERAS[0], event = era.events[0];
 const lapTimes = buildLapTimes({ track: event.track, cars: CARS });
 let lapRecovered = false;   // R used on the current lap: the lap is saved but can't be a personal best
 let intro = null;   // the camera's flight down the grid before a race (render/gridpan.js)
-const prefs = Object.assign({ car: 'lotus49', mode: 'practice', ai: '7', laps: '3', quality: 'high', units: 'mph', fuel: 60, aClutch: true, aBlip: true, aSteer: true, steerCalm: '1', failRate: '0.1', aDamage: true, aTC: true, aGears: true, aRes: true, wheelRange: '1' }, loadPrefs());
+const prefs = Object.assign({ event: 'gb1967', car: 'lotus49', mode: 'practice', ai: '7', laps: '3', quality: 'high', units: 'mph', fuel: 60, aClutch: true, aBlip: true, aSteer: true, steerCalm: '1', failRate: '0.1', aDamage: true, aTC: true, aGears: true, aRes: true, wheelRange: '1' }, loadPrefs());
 // guess a sensible default for low-power or small screens the first time
 if (loadPrefs().aSteer === false && loadPrefs().steerCalm == null) prefs.steerCalm = '0';   // the old on/off assist was switched off
 if (!prefs.unitsV2) { prefs.units = 'mph'; prefs.unitsV2 = true; }   // a km/h saved by a stray U press: back to mph once
 if (!prefs.calmV2) { if (prefs.steerCalm === '0.9') prefs.steerCalm = '1'; prefs.calmV2 = true; }   // the default moved from Strong to Very strong
-if (!prefs.lapsV2) { if (prefs.laps === '5') prefs.laps = '3'; prefs.lapsV2 = true; }   // the default moved from 5 laps to 3
+if (!prefs.lapsV2) { if (prefs.laps === '5') prefs.laps = '3'; prefs.lapsV2 = true; }
+if (prefs.laps === '80') prefs.laps = 'full';   // the default moved from 5 laps to 3
 if (!loadPrefs().quality && (navigator.hardwareConcurrency || 8) <= 4) prefs.quality = 'med';
 
 function buildMenu() {
@@ -61,14 +63,14 @@ function buildMenu() {
     bt24: { no: '2', spec: 'Ripley RB740 2,996 cc V8 · ~335 bhp · 517 kg · Hewland 5-speed', lede: 'A compact V8 that pulls from low down, in a small, light car on cross-ply tyres that warn you before they let go.' },
     ferrari312: { no: '8', spec: 'Tran 242 2,989 cc 60° V12 · ~390 bhp · 540 kg · Esferair 5-speed', lede: 'A 60° V12 screaming to 10,800 rpm behind you and cross-ply tyres that warn you before they let go.' },
   };
-  const hero = $('hero'), heroSrc = { lotus49: hero.src, ferrari312: hero.dataset.ferrari312, bt24: hero.dataset.bt24 }, ledeBase = $('lede').textContent.replace(/A Kentblock V8.*$/, '');
+  const hero = $('hero'), heroSrc = { lotus49: hero.src, ferrari312: hero.dataset.ferrari312, bt24: hero.dataset.bt24 }, evs = era.events;
   const picks = [...document.querySelectorAll('.carpick')];
   const pickCar = (id, focus) => {
     if (!CARS[id]) id = 'lotus49';
     $('car').value = id; prefs.car = id;
     for (const b of picks) { const on = b.dataset.car === id; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); }
     const t = CAR_TEXT[id];
-    $('lede').textContent = ledeBase + t.lede; $('posterNo').textContent = t.no;
+    $('lede').textContent = event.lede + t.lede; $('posterNo').textContent = t.no;
     if (heroSrc[id] && hero.src !== heroSrc[id]) hero.src = heroSrc[id];
   };
   picks.forEach((b, i) => {
@@ -78,7 +80,27 @@ function buildMenu() {
       e.preventDefault(); pickCar(picks[(i + d + picks.length) % picks.length].dataset.car, true); savePrefs(prefs);
     });
   });
-  pickCar(prefs.car);
+  // circuit picker: a map of each lap, drawn from the same data the game drives on
+  const maps = evs.map((e) => new Track(e.track)), trackBtns = evs.map((e, i) => {
+    const T = maps[i], b = document.createElement('button'), P = []; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let s = 0; s < T.length; s += T.length / 220) { const p = T.pointAt(s, 0, {}); P.push([p.x, p.z]); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+    const k = 92 / Math.max(x1 - x0, z1 - z0), d = P.map(([x, z]) => `${(50 + (x - (x0 + x1) / 2) * k).toFixed(1)} ${(50 + (z - (z0 + z1) / 2) * k).toFixed(1)}`).join('L');
+    b.className = 'trackpick'; b.type = 'button'; b.dataset.event = e.id; b.setAttribute('role', 'radio');
+    b.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M${d}Z"/></svg><span><b>${e.place}</b><span>${e.name}<br>${e.facts}</span></span>`;
+    $('circuits').appendChild(b); return b;
+  });
+  const pickEvent = (id, focus) => {
+    event = evs.find((e) => e.id === id) || evs[0]; prefs.event = event.id;
+    for (const b of trackBtns) { const on = b.dataset.event === event.id; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); }
+    $('evTitle').textContent = `${event.name} · ${event.place} 1967`; $('posterEvent').textContent = event.name; $('posterWhere').textContent = `${event.place} · ${event.date} · ${event.laps} laps`;
+    $('loadTitle').textContent = `Building ${event.place}…`; $('laps').querySelector('[value=full]').textContent = `${event.laps} (full distance)`;
+    lapTimes.setTrack(event.track); pickCar(prefs.car);
+  };
+  trackBtns.forEach((b, i) => {
+    b.addEventListener('click', () => { pickEvent(b.dataset.event); savePrefs(prefs); });
+    b.addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); pickEvent(evs[(i + d + evs.length) % evs.length].id, true); savePrefs(prefs); });
+  });
+  pickEvent(prefs.event);
   for (const k of ['aClutch', 'aBlip', 'aDamage', 'aTC', 'aGears', 'aRes']) $(k).checked = prefs[k];
   const sync = () => { $('laps').disabled = $('mode').value !== 'race'; $('start').textContent = $('mode').value === 'race' ? 'Take the grid' : 'Start engine'; };
   $('mode').addEventListener('change', sync); sync();
@@ -117,7 +139,7 @@ let msgUntil = 0, finishShown = false, parkedT = 0, frameMs = 16, propsFx = null
 const progress = async (p, txt) => { $('loadBar').style.width = (p * 100).toFixed(0) + '%'; if (txt) $('loadTxt').textContent = txt; await new Promise(r => setTimeout(r, 0)); };
 
 async function buildWorld(Q) {
-  if (built && builtQuality === prefs.quality) return;
+  if (built && builtQuality === prefs.quality && track && track.def === event.track) return;
   if (!renderer) {
     renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: Q.antialias, powerPreference: 'high-performance' });
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -127,12 +149,21 @@ async function buildWorld(Q) {
     addEventListener('resize', resize);
   }
   prMax = Math.min(devicePixelRatio || 1, Q.pr); prNow = prMax; renderer.setPixelRatio(prNow); resize();
+  // a new circuit or quality: hand the old world's graphics memory back (anything still shared uploads again when next drawn)
+  if (scene) scene.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    for (const m of [].concat(o.material || [])) { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); }
+  });
   scene = new THREE.Scene();
-  await progress(0.05, 'Surveying the airfield');
-  track = track || new Track(event.track);
+  await progress(0.05, event.track.survey ? 'Surveying fourteen kilometres of road' : 'Surveying the airfield');
+  if (!track || track.def !== event.track) track = new Track(event.track);
   await progress(0.12, 'Painting the sky');
   skyFx = buildSky(scene, event.track);
   skyFx.sun.shadow.mapSize.set(Q.shadow, Q.shadow);
+  if (event.track.scenery === 'ardennes') {
+    await progress(0.25, 'Raising the hills, woods and villages of the Ardennes');
+    crowd = new Crowd(); const w = buildArdennes(scene, track, crowd, Q); structures = w.structures; propsFx = w.props;
+  } else {
   buildGround(scene, track, Q); buildHorizon(scene);
   await progress(0.3, 'Laying the tarmac, kerbs and hoardings');
   const tm = buildTrack(scene, track, Q);
@@ -142,8 +173,9 @@ async function buildWorld(Q) {
   tm.finishBoards();
   await progress(0.68, 'Parking the spectators\' cars and planting trees');
   propsFx = buildProps(scene, track, structures, Q);
+  }
   starter = new Starter(scene, track);
-  await progress(0.82, 'Seating 120,000 spectators');
+  await progress(0.82, `Seating ${event.crowd || 'the '}spectators`);
   crowd.build(scene);
   await progress(0.9, 'Warming the Kentblock');
   await loadCarModel(renderer);
@@ -186,12 +218,13 @@ function startSession() {
   input.reset(); for (const k in hudCache) delete hudCache[k];
   clearCars(); if (skids) skids.clear(); if (smoke) smoke.clear(); if (oilSmoke) oilSmoke.clear(); if (debris) debris.clear(); startedAt = null; flagUntil = 0; if (starter) starter.set('idle'); if (propsFx && propsFx.bales) propsFx.bales.reset();
   const race = prefs.mode === 'race', nAI = parseInt(prefs.ai, 10);
-  world = new World(track, { mode: prefs.mode, laps: parseInt(prefs.laps, 10) });
+  world = new World(track, { mode: prefs.mode, laps: prefs.laps === 'full' ? event.laps : parseInt(prefs.laps, 10) });
   world.failRate = parseFloat(prefs.failRate) || 0; fails.length = 0;
-  const def = setupDef(CARS[prefs.car] || event.car), L = track.length, rivalDef = (r) => CARS[r.car] || event.car;
+  const geared = (d) => (event.track.gearing && event.track.gearing[d.id] ? { ...d, gearbox: { ...d.gearbox, ...event.track.gearing[d.id] } } : d);
+  const def = setupDef(geared(CARS[prefs.car] || event.car)), L = track.length, rivalDef = (r) => geared(CARS[r.car] || event.car);
   audio.setTuneCar(def);
   const assists = { autoClutch: prefs.aClutch, autoBlip: prefs.aBlip };
-  const mkAI = (i) => ({ skill: 0.95 + 0.045 * ((i * 7919) % 10) / 10, trim: event.aiTrim, lineBias: ((i * 37) % 9 - 4) * 0.18, aggression: 0.4 + ((i * 13) % 5) * 0.1 });
+  const mkAI = (i) => ({ skill: 0.95 + 0.045 * ((i * 7919) % 10) / 10, trim: event.aiTrim, lineBias: ((i * 37) % 9 - 4) * 0.18, aggression: 0.4 + ((i * 13) % 5) * 0.1, ...event.ai, ...(event.ai ? { lineBias: ((i * 37) % 9 - 4) * 0.07 } : {}) });
   if (race) {
     // grid: rows of three, spaced out to keep the start clean. Player starts mid-grid.
     const total = nAI + 1, slots = [];
@@ -207,7 +240,7 @@ function startSession() {
   } else {
     player = world.addCar(def, { name: 'You', fuel: prefs.fuel, assists, damage: prefs.aDamage });
     // leave the pits area at the end of the start straight
-    player.place(L - 160, -3, 0); player.livery = def.livery; player.gear = 2; player.targetGear = 2;
+    player.place(L - 160, track.edge ? -2 : -3, 0); player.livery = def.livery; player.gear = 2; player.targetGear = 2;
     for (let i = 0; i < nAI; i++) {
       const r = RIVALS[i % RIVALS.length];
       const rd = rivalDef(r), c = world.addCar(rd, { name: r.name, fuel: 40, ai: mkAI(i), damage: false });
@@ -566,7 +599,7 @@ function loop(now) {
   // shadows & sky follow the action
   tmpV.set(focus.pos.x, focus.pos.y, focus.pos.z);
   skyFx.update(simTime, rig.view === 'tv' || rig.view === 'heli' ? tmpV : tmpV);
-  propsFx && propsFx.update(simTime);
+  propsFx && propsFx.update(simTime, camera.position);
   // nearest rival for the crowd's head-turning
   let near = null, nd = 1e9; for (const c of world.cars) if (c !== focus) { const d = (c.pos.x - focus.pos.x) ** 2 + (c.pos.z - focus.pos.z) ** 2; if (d < nd) { nd = d; near = c; } }
   crowd.update(simTime, camera.position, tmpV, near ? tmpV2.set(near.pos.x, near.pos.y, near.pos.z) : tmpV);

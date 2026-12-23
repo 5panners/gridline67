@@ -352,7 +352,8 @@ export class Car {
     let plane = _up.y > 0.9;
     for (const w of W) if (!(w.Fz > 0) || w.rigid) plane = false;
     if (plane && Math.abs(this.t) > tr.boundaryAt(this.s, this.t >= 0 ? 1 : -1) - 4.5) plane = false;
-    if (plane) for (let ds = -10; ds <= 10; ds += 10) for (const b of tr.barriersAt(this.s + ds)) if (tr.inSpan(this.s, b.s0 - 4, b.s1 + 4) && Math.abs(this.t - b.t) < 4) plane = false;
+    if (plane && tr.edge) for (const k of tr.blocksAt(this.s)) if (this.t > k.t0 - 4 && this.t < k.t1 + 4) plane = false;
+    if (plane) for (let ds = -10; ds <= 10; ds += 10) for (const b of tr.barriersAt(this.s + ds)) if (tr.inSpan(this.s, b.s0 - 4, b.s1 + 4) && Math.abs(this.t - (b.tAt ? b.tAt(this.s) : b.t)) < 4) plane = false;
     let pcx = 0, pcy = 0, pcz = 0, pnx = 0, pny = 1, pnz = 0;
     if (plane) {
       const A = W[0].contact, B = W[1].contact, C = W[2].contact, D = W[3].contact;
@@ -373,7 +374,7 @@ export class Car {
         if (!tr.inSpan(s.s, b.s0, b.s1) || y - gy > b.h + 0.15) continue;
         // a metre of wall whose bottom bale has been knocked out (render/bales.js, 1.02 m per bale) is open
         if (b.open && b.open[Math.round(tr.wrapS(s.s - b.s0) / 1.02)]) continue;
-        const side = this.t >= b.t ? 1 : -1, u = (s.t - b.t) * side;   // u: distance from bale centreline toward the car
+        const bt = b.tAt ? b.tAt(s.s) : b.t, side = this.t >= bt ? 1 : -1, u = (s.t - bt) * side;   // u: distance from bale centreline toward the car
         if (u >= 0.25 || u < -0.9) continue;
         const pen = Math.min(0.3, 0.25 - u), i = s.idx, bnx = tr.rx[i] * side, bnz = tr.rz[i] * side;
         _b.crossVectors(_wW, _a).add(this.vel);
@@ -413,7 +414,7 @@ export class Car {
       }
       // buildings (pit counter, garages): horizontal contact on the nearest face. The outer 0.3 m of brickwork
       // crumbles (the force it can take is limited, so it soaks up some of the hit); past that it is solid.
-      for (const k of tr.blocks) {
+      for (const k of tr.blocksAt(s.s)) {
         if (!tr.inSpan(s.s, k.s0, k.s1) || s.t < k.t0 || s.t > k.t1 || y - gy > k.h) continue;
         const d0 = tr.wrapS(s.s - k.s0), d1 = (k.s1 - k.s0) - d0, e0 = s.t - k.t0, e1 = k.t1 - s.t, m = Math.min(d0, d1, e0, e1), i = s.idx;
         const fx = Math.cos(tr.hd[i]), fz = Math.sin(tr.hd[i]);

@@ -1,13 +1,13 @@
 // Road surface, verges & earth banks, painted lines, kerbs, start grid, fences, hoardings, signs.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { asphalt, concrete, canvas, tex, adBoard, brandCount, textBoard, rand, grass } from './textures.js';
+import { asphalt, concrete, canvas, tex, adBoard, brandsOf, textBoard, rand, grass } from './textures.js';
 
 const F = {};
 export function frame(track, s) { return track.frameAt(s, F); }
 
 // Generic strip mesh following the track. cols: array of lateral offsets t. yFn(s,t,x,z) -> y
-function strip(track, s0, s1, ds, cols, yFn, colFn, uvScale = [1, 1]) {
+export function strip(track, s0, s1, ds, cols, yFn, colFn, uvScale = [1, 1]) {
   const rows = Math.max(2, Math.ceil((s1 - s0) / ds) + 1);
   const nC = cols.length;
   const P = new Float32Array(rows * nC * 3), UV = new Float32Array(rows * nC * 2), C = new Float32Array(rows * nC * 3);
@@ -132,18 +132,8 @@ export function buildTrack(scene, track, Q) {
   const fence = new THREE.Mesh(mergeGeometries(fenceGeos), new THREE.MeshLambertMaterial({ map: ft, alphaTest: 0.5, side: THREE.DoubleSide }));
   scene.add(fence);
 
-  // ---- advertising hoardings (single atlas, one draw call)
-  const N = brandCount, aw = 1024, ah = 256, atlas = canvas(aw, ah * N), ax = atlas.getContext('2d');
-  for (let i = 0; i < N; i++) ax.drawImage(adBoard(i).image, 0, i * ah);
-  const atlasTex = tex(atlas); atlasTex.anisotropy = 8;
-  out.adAtlas = atlasTex; out.adCount = N;
-  const boards = [];
-  const addBoard = (s, t, side, w = 6, h = 1.5, y0 = 0.35, brand = Math.floor(rand() * N)) => {
-    const f = track.frameAt(s, {});
-    const x = f.x + f.rx * t, z = f.z + f.rz * t, y = H(s, t, x, z);
-    boards.push({ x, y, z, h: f.h, side, w, hgt: h, y0, brand });
-  };
-  out.addBoard = addBoard;
+  makeBoards(scene, track, out);
+  const addBoard = out.addBoard;
   // along fences at prime viewing spots, plus continuous runs on straights
   for (let s = 0; s < L; s += 7) {
     const near = track.corners.some(c => s > c.s0 - 250 && s < c.s1 + 120);
@@ -154,6 +144,33 @@ export function buildTrack(scene, track, Q) {
       if (rand() < (near ? 0.75 : 0.55)) addBoard(s, side * (track.boundary - 1.35), side);
     }
   }
+  // ---- distance boards (300/200/100 yards) and corner name boards
+  const signs = makeSigns(scene, track), addSign = signs.add;
+  for (const c of track.corners) {
+    if (Math.abs(c.angle) < 40) continue;
+    const outside = -c.dir;
+    for (const [d, lab] of [[275, '300'], [183, '200'], [91, '100']]) addSign(lab, c.s0 - d, outside, { w: 256, h: 192, bg: '#f4f2ea', fg: '#111', sw: 1.0, sh: 0.75, border: '#111' });
+    addSign(c.name.toUpperCase(), c.s0 - 380, outside, { w: 1024, h: 192, bg: '#1b3a2a', fg: '#f4f0e4', sw: 5, sh: 0.95, y0: 1.9, border: '#f4f0e4', t: track.boundary - 1.6 });
+  }
+  signs.finish();
+  return out;
+}
+
+// Hoardings: out.addBoard(s, t, side, w, h, y0, brand) queues one, out.finishBoards() draws them all in one mesh
+export function makeBoards(scene, track, out) {
+  const H = (s, t, x, z) => track.heightAtST(s, t, x, z);
+  // ---- advertising hoardings (single atlas, one draw call)
+  const brands = brandsOf(track.def.country), N = brands.length, aw = 1024, ah = 256, atlas = canvas(aw, ah * N), ax = atlas.getContext('2d');
+  for (let i = 0; i < N; i++) ax.drawImage(adBoard(brands[i]).image, 0, i * ah);
+  const atlasTex = tex(atlas); atlasTex.anisotropy = 8;
+  out.adAtlas = atlasTex; out.adCount = N;
+  const boards = [];
+  const addBoard = (s, t, side, w = 6, h = 1.5, y0 = 0.35, brand = Math.floor(rand() * N)) => {
+    const f = track.frameAt(s, {});
+    const x = f.x + f.rx * t, z = f.z + f.rz * t, y = H(s, t, x, z);
+    boards.push({ x, y, z, h: f.h, side, w, hgt: h, y0, brand });
+  };
+  out.addBoard = addBoard;
   out.finishBoards = () => {
     const P = [], UV = [], I = [], NRM = []; let v = 0;
     for (const b of boards) {
@@ -177,20 +194,19 @@ export function buildTrack(scene, track, Q) {
     }
     if (pg.length) { const pm = new THREE.Mesh(mergeGeometries(pg), new THREE.MeshLambertMaterial({ color: 0x3b3326 })); scene.add(pm); }
   };
+  return out;
+}
 
-  // ---- distance boards (300/200/100 yards) and corner name boards
+// Boards on posts facing the traffic: add(text, s, side, look), then finish()
+export function makeSigns(scene, track) {
+  const half = track.half, H = (s, t, x, z) => track.heightAtST(s, t, x, z);
   const signGeos = new Map();
   const addSign = (text, s, side, opts = {}) => {
     const key = text + JSON.stringify(opts);
     if (!signGeos.has(key)) signGeos.set(key, { tex: textBoard(text, opts), list: [] });
     signGeos.get(key).list.push({ s, side, w: opts.sw || 1.6, h: opts.sh || 1.0, y0: opts.y0 ?? 0.6, t: opts.t });
   };
-  for (const c of track.corners) {
-    if (Math.abs(c.angle) < 40) continue;
-    const outside = -c.dir;
-    for (const [d, lab] of [[275, '300'], [183, '200'], [91, '100']]) addSign(lab, c.s0 - d, outside, { w: 256, h: 192, bg: '#f4f2ea', fg: '#111', sw: 1.0, sh: 0.75, border: '#111' });
-    addSign(c.name.toUpperCase(), c.s0 - 380, outside, { w: 1024, h: 192, bg: '#1b3a2a', fg: '#f4f0e4', sw: 5, sh: 0.95, y0: 1.9, border: '#f4f0e4', t: track.boundary - 1.6 });
-  }
+  const finish = () => {
   for (const [, g] of signGeos) {
     const P = [], UV = [], I = [], posts = []; let v = 0;
     for (const sg of g.list) {
@@ -207,5 +223,6 @@ export function buildTrack(scene, track, Q) {
     scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x4a4d48, side: THREE.BackSide })));
     scene.add(new THREE.Mesh(mergeGeometries(posts), new THREE.MeshLambertMaterial({ color: 0x2a2a2a })));
   }
-  return out;
+  };
+  return { add: addSign, finish };
 }

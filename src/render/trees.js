@@ -59,30 +59,41 @@ function treeMaterials(soft) {
   if (mats.has(soft)) return mats.get(soft);
   const canvas = document.createElement('canvas'); canvas.width = AW; canvas.height = AH;
   const map = new THREE.CanvasTexture(canvas);
+  // shadows use a quarter-size silhouette with the plainest filtering: the shadow map could not show more, and a wood
+  // is drawn many layers deep from the sun
+  const small = document.createElement('canvas'); small.width = AW / 4; small.height = AH / 4;
+  const smap = new THREE.CanvasTexture(small); smap.generateMipmaps = false; smap.minFilter = smap.magFilter = THREE.NearestFilter;
   new THREE.ImageLoader().load(atlasUrl, (img) => {
     const g = canvas.getContext('2d', { willReadFrequently: true }), T = A.tile;
     for (let r = 0; r < A.rows; r++) for (let c = 0; c < A.cols; c++) g.drawImage(img, c * T, r * T, T, T, c * CELL + PAD, r * CELL + PAD, T, T);
     feather(g, AW, AH);
     map.needsUpdate = true;
+    const sg = small.getContext('2d'); sg.drawImage(canvas, 0, 0, small.width, small.height); smap.needsUpdate = true;
   });
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const m = [
     soft ? new THREE.MeshLambertMaterial({ map, alphaToCoverage: true })   // one-sided: double-sided would flip the normal and darken the back
       : new THREE.MeshLambertMaterial({ map, alphaTest: 0.45 }),
-    new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.45 }),
+    new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: smap, alphaTest: 0.45 }),
   ];
+  // three.js copies the visible material's alpha test (none, with soft edges) on to the shadow material before drawing
+  // it, which would make each tree cast its whole rectangle: hold the value
+  Object.defineProperty(m[1], 'alphaTest', { get: () => 0.45, set() {}, enumerable: true, configurable: true });
+  Object.defineProperty(m[1], 'map', { get: () => smap, set() {}, enumerable: true, configurable: true });
   mats.set(soft, m);
   return m;
 }
 
+// how much of each picture's width the tree fills: the empty sides are not drawn
+const FILL = {oak: 0.99, beech: 0.96, parkS: 0.92, parkM: 0.86, parkL: 0.87, spruce: 0.57, spruceTall: 0.42, spruceS: 0.74};
 const geoms = new Map();
 /** the three crossed planes of one baked tree, at its real size (metres, base at the origin) */
 function treeGeometry(tree) {
   if (geoms.has(tree)) return geoms.get(tree);
-  const s = tree.size, h = s / 2, pos = [], uv = [], cw = A.tile / AW, ch = A.tile / AH;
+  const s = tree.size, fill = FILL[tree.kind] ?? 1, h = s / 2 * fill, pos = [], uv = [], cw = A.tile / AW, ch = A.tile / AH;
   tree.tiles.forEach(([c, r], k) => {
     const a = (k * Math.PI) / tree.tiles.length, dx = Math.cos(a) * h, dz = -Math.sin(a) * h;   // plane k faces the way picture k was taken
-    const y0 = -A.below, y1 = s - A.below, u0 = (c * CELL + PAD) / AW, u1 = u0 + cw, v1 = 1 - (r * CELL + PAD) / AH, v0 = v1 - ch;
+    const y0 = -A.below, y1 = s - A.below, u0 = (c * CELL + PAD) / AW + cw * (1 - fill) / 2, u1 = u0 + cw * fill, v1 = 1 - (r * CELL + PAD) / AH, v0 = v1 - ch;
     const P = [[-dx, y0, -dz, u0, v0], [dx, y0, dz, u1, v0], [dx, y1, dz, u1, v1], [-dx, y1, -dz, u0, v1]];
     for (const i of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) { pos.push(P[i][0], P[i][1], P[i][2]); uv.push(P[i][3], P[i][4]); }   // both faces
   });

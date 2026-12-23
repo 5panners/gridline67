@@ -27,7 +27,7 @@ export function placeAt(geo, track, s, t, yOff = 0, yaw = 0, groundY = null) {
   _m.compose(_v, _q, _s);
   return geo.clone().applyMatrix4(_m);
 }
-const box = (w, h, d, x = 0, y = 0, z = 0) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y + h / 2, z); return g; };
+export const box = (w, h, d, x = 0, y = 0, z = 0) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y + h / 2, z); return g; };
 
 export function buildStructures(scene, track, tm, crowd, Q) {
   const B = new Batch(), L = track.length, ps = track.pitSide, half = track.half;

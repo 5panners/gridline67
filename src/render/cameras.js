@@ -10,9 +10,9 @@ export class CameraRig {
     // TV camera positions: on scaffolds around the circuit
     this.tvCams = [];
     for (let s = 40; s < track.length; s += 230) {
-      const side = (Math.floor(s / 230) % 2) ? 1 : -1, t = side * (track.boundary + 4);
+      const side = (Math.floor(s / 230) % 2) ? 1 : -1, t = side * (track.edge ? track.boundaryAt(s, side) + 0.6 : track.boundary + 4);
       const p = track.pointAt(s, t, {});
-      this.tvCams.push({ s, pos: new THREE.Vector3(p.x, p.y + 6 + (s % 3), p.z) });
+      this.tvCams.push({ s, pos: new THREE.Vector3(p.x, p.y + (track.edge ? 4 : 6) + (s % 3), p.z) });
     }
     this.look = 0;
   }

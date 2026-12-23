@@ -60,10 +60,11 @@ export class AIDriver {
     const P = this.p, M = car.totalMass, mu = d.tyres.model.muy * P.gripUse * this.skill;
     const rho = 1.18, cd = d.aero.CdA;
     const Pmax = 296000 * d.gearbox.efficiency; // ~ peak power at wheels
-    const v = new Float64Array(m);
+    const v = new Float64Array(m), hill = tr.hills ? tr.hills() : null;
     for (let i = 0; i < m; i++) {
       const k = Math.abs(L.k[i]) + 1e-5;
-      v[i] = Math.min(Math.sqrt(mu * G / k), 95);
+      // hills (surveyed circuits): a dip presses the car into the road, a crest lifts it
+      v[i] = Math.min(hill ? Math.sqrt((mu + hill.camber[i]) * G / Math.max(k - mu * hill.kv[i], 1e-5)) : Math.sqrt(mu * G / k), 95);
     }
     const ds = L.st;
     for (let pass = 0; pass < 2; pass++) {
@@ -72,8 +73,8 @@ export class AIDriver {
         const i = j % m, n = (i + 1) % m;
         const vn = v[n];
         const lat = vn * vn * Math.abs(L.k[i]);
-        const avail = Math.sqrt(Math.max(0, (mu * G) ** 2 - lat * lat));
-        const a = avail * P.brakeUse + 0.5 * rho * cd * vn * vn / M;
+        const avail = Math.sqrt(Math.max(0, (mu * (hill ? Math.max(3, G + vn * vn * hill.kv[i]) : G)) ** 2 - lat * lat));
+        const a = Math.max(1, avail * P.brakeUse + 0.5 * rho * cd * vn * vn / M + (hill ? G * hill.g[i] : 0));
         v[i] = Math.min(v[i], Math.sqrt(vn * vn + 2 * a * ds));
       }
       // forward (traction/power)
@@ -82,7 +83,7 @@ export class AIDriver {
         const vi = Math.max(v[i], 5);
         const lat = vi * vi * Math.abs(L.k[i]);
         const avail = Math.sqrt(Math.max(0, (mu * G * P.driveUse) ** 2 - lat * lat));
-        const a = Math.max(0, Math.min(avail, Pmax / (M * vi)) - 0.5 * rho * cd * vi * vi / M);
+        const a = Math.max(0, Math.min(avail, Pmax / (M * vi)) - 0.5 * rho * cd * vi * vi / M - (hill ? G * hill.g[i] : 0));
         v[n] = Math.min(v[n], Math.sqrt(vi * vi + 2 * a * ds));
       }
     }
@@ -134,7 +135,7 @@ export class AIDriver {
 
   // Racecraft: look for cars ahead/alongside, pick a side to pass or tuck in behind
   traffic(dt, world, v) {
-    this.followSpeed = null;
+    this.followSpeed = null; let near = 1e9;
     const P = this.p, D = this.diag; if (D) { D.rel.length = 0; D.stop = null; }
     let want = 0;
     if (!world || world.cars.length < 2) { this.overtake *= 0.98; return; }
@@ -145,13 +146,14 @@ export class AIDriver {
       if (o === me) continue;
       let ds = o.s - me.s; if (ds < -L / 2) ds += L; if (ds > L / 2) ds -= L;
       const lat = o.t - myT;
+      if (ds > 0 && Math.abs(lat) < 2.4) near = Math.min(near, ds);
       // stopping distance: whatever else it is doing (even lining up a pass), never be faster than the speed from which
       // it could still brake to the other car's speed in the gap there is (a few metres plus a quarter second kept spare)
       if (ds > 4 && ds < 100 && Math.abs(lat) < 2.2) {
         const vo = Math.max(0, o.vfw || 0);
         if (v > vo) {
           const spare = P.stopGap + v * P.stopTime, room = ds - spare, vcap = Math.sqrt(vo * vo + 2 * P.stopDecel * Math.max(0, room));
-          const on = this.stopCheck === true || this.cooling, limiting = on && vcap < v + 2;   // off by default; switchable in the diagnostics panel
+          const on = this.stopCheck === true || this.cooling || !!tr.edge, limiting = on && vcap < v + 2;   // off by default (switchable in the diagnostics panel), always on where the road is narrow
           if (limiting) { this.followSpeed = Math.min(this.followSpeed ?? 1e9, vcap); if (D) D.rel.push({ car: o, kind: 'following' }); }
           // diagnostics: the distance it needs to get down to the other car's speed, against the gap it has
           if (D && (!D.stop || vcap < D.stop.vcap)) D.stop = { car: o, ds, vo, vcap, limiting, on, need: spare + (v * v - vo * vo) / (2 * P.stopDecel), spare };
@@ -170,12 +172,12 @@ export class AIDriver {
           // pass on the side with more room, if fast enough; otherwise follow
           const roomL = (o.t + tr.half), roomR = (tr.half - o.t);
           const side = roomR > roomL ? 1 : -1;
-          if (closing > P.passClosing && Math.max(roomL, roomR) > 3.6 && this.aggression > 0.2) {
+          if (closing > (this.opening ? 6 : P.passClosing) && Math.max(roomL, roomR) > 3.6 && this.aggression > 0.2) {
             want += (o.t + side * P.passWidth) - (myLine + this.lineBias);
             if (D) D.rel.push({ car: o, kind: 'passing', side });
           } else {
             const tgap = ds / Math.max(v, 5);
-            if (tgap < P.followGap) this.followSpeed = Math.min(this.followSpeed ?? 1e9, Math.max(0, (o.vfw || 0) - (P.followGap - tgap) * 6));
+            if (tgap < P.followGap && !(this.opening && closing <= 0)) this.followSpeed = Math.min(this.followSpeed ?? 1e9, Math.max(0, (o.vfw || 0) - (P.followGap - tgap) * 6));
             if (D) D.rel.push({ car: o, kind: tgap < P.followGap ? 'following' : 'watching' });
           }
         } else if (D) D.rel.push({ car: o, kind: 'watching' });
@@ -183,6 +185,8 @@ export class AIDriver {
         D.rel.push({ car: o, kind: 'watching' });
       }
     }
+    // a queue on a narrow road keeps rolling: each driver easing off a little more than the last would stop the tail of the field
+    if (tr.edge && this.followSpeed !== null && !this.cooling) this.followSpeed = Math.max(this.followSpeed, clamp((near - 5.5) * 3, 0, 14));
     want = clamp(want, -tr.half * 1.4, tr.half * 1.4);
     this.overtake += (want - this.overtake) * Math.min(1, dt * 1.6);
   }
@@ -228,18 +232,21 @@ export class AIDriver {
     const v = Math.max(0, car.vfw || 0);
     const s = car.s;
     // --- steering (pure pursuit on racing line + lateral bias)
-    const Ld = P.lookBase + v * P.lookGain;
+    let Ld = P.lookBase + v * P.lookGain;
+    if (tr.edge) for (let d = 4; d < Ld; d += 4) { const k = Math.abs(tr.lineK(s + d)); if (k > 1 / 60) Ld = Math.min(Ld, Math.max(5.5, d, 0.5 / k)); }   // hairpin: aim closer
     const sT = s + Ld;
     this.cooling = !!(car.timing && car.timing.finished);   // cool-down lap: always use the stopping-distance check
+    // narrow road circuits: the whole field reaches the first bends together, so mind the car in front until it strings out
+    this.opening = !!tr.edge && this.gridT != null;
     this.traffic(dt, world, v);
     let off = tr.lineOffset(sT) + this.lineBias + this.overtake;
     // off the grid: hold our lane, then filter onto the racing line before the braking zone for Copse
     let startPhase = 0;
     if (this.gridT != null) {
-      const L = tr.length, ahead = s > L / 2 ? s - L : s, u = clamp((ahead - 15) / 110, 0, 1), w = u * u * (3 - 2 * u);
+      const L = tr.length, ahead = s > L / 2 ? s - L : s, u = clamp((ahead - 15) / (tr.edge ? 300 : 110), 0, 1), w = u * u * (3 - 2 * u);
       off = (this.gridT + this.overtake * 0.5) * (1 - w) + off * w;
       startPhase = 1 - clamp((ahead - 150) / 300, 0, 1);
-      if (ahead > 450) this.gridT = null;
+      if (ahead > (tr.edge ? 2300 : 450)) this.gridT = null;
     }
     // corridor: never steer into the lane of a car alongside
     if (world && world.cars.length > 1) {
@@ -268,6 +275,20 @@ export class AIDriver {
     const yawRate = -car.w.y; // body y is up; positive heading change (right) is negative w.y
     const expected = v * kappa;
     delta += (expected - yawRate) * P.yawDamp;
+    // narrow, fast road circuits: track the line itself. Feed the line's own curvature forward, close on it with
+    // critically damped position and heading feedback, and let a slow term learn the car's understeer
+    if (tr.edge && v > 5) {
+      const o = clamp(off, -lim, lim), sp = s + v * 0.18, slope = (tr.lineOffset(sp + 6) - tr.lineOffset(sp - 6)) / 12;
+      const f = tr.frameAt(s, this._g || (this._g = {})), vh = Math.atan2(car.vel.z, car.vel.x);
+      const here = tr.lineOffset(s) + (o - tr.lineOffset(sT));                  // where on the road to be right now
+      let psi = vh - f.h - slope; while (psi > Math.PI) psi -= 2 * Math.PI; while (psi < -Math.PI) psi += 2 * Math.PI;
+      const w = clamp(1.6 + 12 / v, 1.1, 2.4), e = clamp(car.t - clamp(here, -lim, lim), -4, 4);
+      const kp = tr.lineK(sp) - (1.9 * w / v) * Math.sin(psi) - (w * w / (v * v)) * e;
+      const yawErr = v * clamp(kp, -P.gripUse * 14 / (v * v), P.gripUse * 14 / (v * v)) - yawRate;
+      this.usI = clamp((this.usI || 0) * (1 - dt * 0.4) + yawErr * dt * 0.7, -0.05, 0.05);
+      const ayd = clamp(kp * v * v / G, -1.15, 1.15), d1 = Math.atan(kp * wb) + 0.03 * ayd * (0.6 + 0.4 * ayd * ayd) + yawErr * 0.12 + this.usI, u = clamp((v - 5) / 5, 0, 1);
+      delta = delta * (1 - u) + d1 * u;
+    }
     const maxA = car.def.steering.maxAngle * Math.PI / 180;
     // "feel" for the front limit: don't wind on lock beyond peak front slip angle
     const W0 = car.wheels;

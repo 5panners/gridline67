@@ -1,0 +1,6 @@
+// Fire a car at the roadside every 150 m, both sides, at 30-70 m/s: it must stay in the circuit, right way up, not flung high.
+import { ERAS } from '../../src/data/eras.js'; import { Track } from '../../src/sim/track.js'; import { World } from '../../src/sim/world.js';
+const ev = ERAS[0].events[1], T = new Track(ev.track); let n = 0, worst = 0, ws = 0, out = 0, nan = 0, thru = 0; const bad = [];
+for (let s = 0; s < T.length; s += 150) for (const [sd, v] of [[-1, 35], [1, 55], [1, 70], [-1, 60]]) { const w = new World(T, {}), c = w.addCar(ev.car, { fuel: 40 }); const q = s === 300 ? 338 : s; c.place(q, 0, v); const f = T.frameAt(q, {}), a = f.h + sd * (s % 300 ? 0.25 : 0.5); c.vel.x = Math.cos(a) * v; c.vel.z = Math.sin(a) * v; let hi = 0;
+  for (let i = 0; i < 5000; i++) { w.step(.001); if (i % 10 === 0) hi = Math.max(hi, c.pos.y - T.heightAtST(c.s, c.t, c.pos.x, c.pos.z)); if (!isFinite(c.pos.x)) { nan++; break; } } n++; if (hi > worst) { worst = hi; ws = q; } if (hi > 3) bad.push([q, sd, v, +hi.toFixed(1)]); if (Math.abs(c.t) > T.boundaryAt(c.s, Math.sign(c.t)) + 3) { out++; bad.push(['out', q, sd, v, +c.t.toFixed(0), Math.round(c.s)]); } }
+console.log('shots', n, 'highest', worst.toFixed(1), 'at', ws, 'left circuit', out, 'nan', nan, JSON.stringify(bad.slice(0, 20)));

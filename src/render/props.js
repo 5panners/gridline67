@@ -48,13 +48,6 @@ export function buildProps(scene, track, st, Q) {
   scene.add(makeForest(forest, { chunk: 250, soft: !!Q.antialias }));
 
   // ------------------------------------------------------------ parked cars & caravans in enclosures
-  const carBody = mergeGeometries([
-    (() => { const g = new THREE.BoxGeometry(4.1, 0.75, 1.6); g.translate(0, 0.62, 0); return g; })(),
-    (() => { const g = new THREE.BoxGeometry(2.1, 0.6, 1.45); g.translate(-0.2, 1.28, 0); return g; })(),
-  ].map(g => g.toNonIndexed()));
-  // tyres as one slab per axle: from spectator distance they read as wheels at a fraction of the cost
-  const wheels = mergeGeometries([-1.35, 1.35].map(x => { const g = new THREE.BoxGeometry(0.62, 0.6, 1.66); g.translate(x, 0.3, 0); return g.toNonIndexed(); }));
-  const glass = (() => { const g = new THREE.BoxGeometry(2.15, 0.42, 1.48); g.translate(-0.2, 1.3, 0); return g; })();
   const cars = [];
   const lot = (cx, cz, ang, rows, cols) => {
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -71,46 +64,14 @@ export function buildProps(scene, track, st, Q) {
     const f = track.frameAt(s, {});
     lot(p.x, p.z, f.h + (rand() < 0.5 ? 0 : Math.PI / 2), 2 + Math.floor(rand() * 4), 8 + Math.floor(rand() * 14));
   }
-  const paints = [0xe8e0c8, 0x8a1c1c, 0x1f3b6b, 0x2d4f34, 0x111111, 0xd9d4c4, 0x6b7f8c, 0xb8862b, 0x7a2f3a, 0x9cb0a8, 0xf2efe6, 0x3c5a7a];
-  const placeCars = (geo, mat, colFn, shadow = true) => {
-    const m = new THREE.InstancedMesh(geo, mat, cars.length);
-    cars.forEach(([x, z, a], i) => { _o.position.set(x, track.terrain(x, z), z); _o.rotation.set(0, a, 0); _o.scale.set(1, 1, 1); _o.updateMatrix(); m.setMatrixAt(i, _o.matrix); if (colFn) m.setColorAt(i, colFn()); });
-    m.castShadow = shadow; m.receiveShadow = shadow; scene.add(m);
-  };
-  if (cars.length) {
-    placeCars(carBody, new THREE.MeshLambertMaterial({ color: 0xffffff }), () => new THREE.Color(paints[Math.floor(rand() * paints.length)]));
-    placeCars(wheels, new THREE.MeshLambertMaterial({ color: 0x151515 }), null, false);
-    placeCars(glass, new THREE.MeshStandardMaterial({ color: 0x223038, roughness: 0.15, metalness: 0.6 }), null, false);
-  }
-  // caravans & ridge tents
-  const van = (() => { const g = new THREE.BoxGeometry(4.5, 2.1, 2.1, 2, 2, 2); g.translate(0, 1.35, 0); return g; })();
-  const tent = (() => { const g = new THREE.CylinderGeometry(0.01, 1.6, 2.4, 3, 1); g.rotateZ(Math.PI / 2); g.rotateX(Math.PI / 6); g.scale(1, 0.9, 1); g.translate(0, 0.8, 0); return g; })();
+  drawCars(scene, track, cars);
   const vanPts = [];
   for (let i = 0; i < Q.carLots * 3; i++) {
     const s = rand() * L, p = track.pointAt(s, (rand() < 0.5 ? -1 : 1) * (B + 40 + rand() * 120), {});
     if (freeAt(track, occ, p.x, p.z, B + 30)) vanPts.push([p.x, p.z, rand() < 0.5 ? 0 : 1]);
   }
-  const vm = (geo, list, colFn) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: 0xffffff }), Math.max(1, list.length)); list.forEach(([x, z], i) => { _o.position.set(x, track.terrain(x, z), z); _o.rotation.set(0, rand() * 6.28, 0); _o.scale.set(1, 1, 1); _o.updateMatrix(); m.setMatrixAt(i, _o.matrix); m.setColorAt(i, colFn()); }); m.count = list.length; m.castShadow = true; scene.add(m); };
-  vm(van, vanPts.filter(v => v[2] === 0), () => new THREE.Color([0xe9e3cf, 0xdad0b0, 0xc6d4c8, 0xeeeeee][Math.floor(rand() * 4)]));
-  vm(tent, vanPts.filter(v => v[2] === 1), () => new THREE.Color([0xd18a2f, 0x3f6e46, 0x2f4f86, 0xb53a2a, 0xc2b18a][Math.floor(rand() * 5)]));
-
-  // ------------------------------------------------------------ hay bales
-  const bale = new THREE.BoxGeometry(1.0, 0.45, 0.5);   // centred: loose bales tumble about their middle
-  const bales = [];
-  const baleRow = (b, layers = 2) => {
-    for (let s = b.s0; s < b.s1; s += BALE_STEP) for (let l = 0; l < layers; l++) {
-      const p = track.pointAt(s + (l % 2) * 0.5, b.t, {}); const f = track.frameAt(s, {});
-      bales.push({ x: p.x, y: p.y + l * 0.45, z: p.z, a: -f.h + (rand() - 0.5) * 0.08, b, s, layer: l });
-    }
-  };
-  for (const b of track.barriers) if (!b.fence) baleRow(b, b.layers); // same list the physics collides with
-  {
-    const m = new THREE.InstancedMesh(bale, new THREE.MeshLambertMaterial({ map: straw() }), bales.length);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    bales.forEach(({ x, y, z, a }, i) => { _o.position.set(x, y + 0.225, z); _o.rotation.set(0, a, 0); _o.scale.set(1, 1, 1); _o.updateMatrix(); m.setMatrixAt(i, _o.matrix); });
-    m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; scene.add(m);
-    out.bales = new Bales(m, bales, track);
-  }
+  drawCamps(scene, track, vanPts);
+  out.bales = layBales(scene, track);
 
   // ------------------------------------------------------------ telegraph poles + sagging wires
   const poles = [];
@@ -137,12 +98,70 @@ export function buildProps(scene, track, st, Q) {
   scene.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x222222, transparent: true, opacity: 0.6 })));
 
   // ------------------------------------------------------------ flags on poles (vertex-animated)
-  const kinds = ['uk', 'fr', 'it', 'de', 'be', 'nl', 'ch', 'sc'];
+  const spots = st.flagSpots.slice();
+  for (let s = -150; s < 80; s += 25) spots.push([s, track.pitSide * 27, 3.6 + 4, KINDS[Math.floor(rand() * KINDS.length)]]);
+  out.update = drawFlags(scene, track, spots);
+  return out;
+}
+
+// parked cars: [[x, z, heading], ...]
+export function drawCars(scene, track, cars) {
+  const carBody = mergeGeometries([
+    (() => { const g = new THREE.BoxGeometry(4.1, 0.75, 1.6); g.translate(0, 0.62, 0); return g; })(),
+    (() => { const g = new THREE.BoxGeometry(2.1, 0.6, 1.45); g.translate(-0.2, 1.28, 0); return g; })(),
+  ].map(g => g.toNonIndexed()));
+  // tyres as one slab per axle: from spectator distance they read as wheels at a fraction of the cost
+  const wheels = mergeGeometries([-1.35, 1.35].map(x => { const g = new THREE.BoxGeometry(0.62, 0.6, 1.66); g.translate(x, 0.3, 0); return g.toNonIndexed(); }));
+  const glass = (() => { const g = new THREE.BoxGeometry(2.15, 0.42, 1.48); g.translate(-0.2, 1.3, 0); return g; })();
+  const paints = [0xe8e0c8, 0x8a1c1c, 0x1f3b6b, 0x2d4f34, 0x111111, 0xd9d4c4, 0x6b7f8c, 0xb8862b, 0x7a2f3a, 0x9cb0a8, 0xf2efe6, 0x3c5a7a];
+  const placeCars = (geo, mat, colFn, shadow = true) => {
+    const m = new THREE.InstancedMesh(geo, mat, cars.length);
+    cars.forEach(([x, z, a], i) => { _o.position.set(x, track.terrain(x, z), z); _o.rotation.set(0, a, 0); _o.scale.set(1, 1, 1); _o.updateMatrix(); m.setMatrixAt(i, _o.matrix); if (colFn) m.setColorAt(i, colFn()); });
+    m.castShadow = shadow; m.receiveShadow = shadow; scene.add(m);
+  };
+  if (cars.length) {
+    placeCars(carBody, new THREE.MeshLambertMaterial({ color: 0xffffff }), () => new THREE.Color(paints[Math.floor(rand() * paints.length)]));
+    placeCars(wheels, new THREE.MeshLambertMaterial({ color: 0x151515 }), null, false);
+    placeCars(glass, new THREE.MeshStandardMaterial({ color: 0x223038, roughness: 0.15, metalness: 0.6 }), null, false);
+  }
+}
+
+// caravans (kind 0) and ridge tents (kind 1): [[x, z, kind], ...]
+export function drawCamps(scene, track, vanPts) {
+  const van = (() => { const g = new THREE.BoxGeometry(4.5, 2.1, 2.1, 2, 2, 2); g.translate(0, 1.35, 0); return g; })();
+  const tent = (() => { const g = new THREE.CylinderGeometry(0.01, 1.6, 2.4, 3, 1); g.rotateZ(Math.PI / 2); g.rotateX(Math.PI / 6); g.scale(1, 0.9, 1); g.translate(0, 0.8, 0); return g; })();
+  const vm = (geo, list, colFn) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: 0xffffff }), Math.max(1, list.length)); list.forEach(([x, z], i) => { _o.position.set(x, track.terrain(x, z), z); _o.rotation.set(0, rand() * 6.28, 0); _o.scale.set(1, 1, 1); _o.updateMatrix(); m.setMatrixAt(i, _o.matrix); m.setColorAt(i, colFn()); }); m.count = list.length; m.castShadow = true; scene.add(m); };
+  vm(van, vanPts.filter(v => v[2] === 0), () => new THREE.Color([0xe9e3cf, 0xdad0b0, 0xc6d4c8, 0xeeeeee][Math.floor(rand() * 4)]));
+  vm(tent, vanPts.filter(v => v[2] === 1), () => new THREE.Color([0xd18a2f, 0x3f6e46, 0x2f4f86, 0xb53a2a, 0xc2b18a][Math.floor(rand() * 5)]));
+}
+
+// straw-bale walls, from the same list the physics collides with
+export function layBales(scene, track) {
+  const bale = new THREE.BoxGeometry(1.0, 0.45, 0.5);   // centred: loose bales tumble about their middle
+  const bales = [];
+  const baleRow = (b, layers = 2) => {
+    for (let s = b.s0; s < b.s1; s += BALE_STEP) for (let l = 0; l < layers; l++) {
+      const p = track.pointAt(s + (l % 2) * 0.5, b.t, {}); const f = track.frameAt(s, {});
+      bales.push({ x: p.x, y: p.y + l * 0.45, z: p.z, a: -f.h + (rand() - 0.5) * 0.08, b, s, layer: l });
+    }
+  };
+  for (const b of track.barriers) if (!b.fence) baleRow(b, b.layers); // same list the physics collides with
+  {
+    const m = new THREE.InstancedMesh(bale, new THREE.MeshLambertMaterial({ map: straw() }), bales.length);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    bales.forEach(({ x, y, z, a }, i) => { _o.position.set(x, y + 0.225, z); _o.rotation.set(0, a, 0); _o.scale.set(1, 1, 1); _o.updateMatrix(); m.setMatrixAt(i, _o.matrix); });
+    m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; scene.add(m);
+    return new Bales(m, bales, track);
+  }
+}
+
+const KINDS = ['uk', 'fr', 'it', 'de', 'be', 'nl', 'ch', 'sc'];
+// flags on poles: [[s, t, height, kind], ...]; returns the animation step
+export function drawFlags(scene, track, spots) {
+  const kinds = KINDS;
   const fc = canvas(1024, 256), fx = fc.getContext('2d');
   kinds.forEach((k, i) => fx.drawImage(flag(k).image, (i % 4) * 256, Math.floor(i / 4) * 128));
   const fatlas = tex(fc);
-  const spots = st.flagSpots.slice();
-  for (let s = -150; s < 80; s += 25) spots.push([s, track.pitSide * 27, 3.6 + 4, kinds[Math.floor(rand() * kinds.length)]]);
   const fl = new THREE.PlaneGeometry(2.4, 1.2, 12, 4); fl.translate(1.2, 0, 0);
   const fgeo = new THREE.InstancedBufferGeometry(); fgeo.index = fl.index; fgeo.setAttribute('position', fl.attributes.position); fgeo.setAttribute('uv', fl.attributes.uv);
   const off = [], kd = []; const poleG = [];
@@ -172,6 +191,5 @@ export function buildProps(scene, track, st, Q) {
   });
   const fm = new THREE.Mesh(fgeo, fmat); fm.frustumCulled = false; scene.add(fm);
   if (poleG.length) scene.add(new THREE.Mesh(mergeGeometries(poleG), new THREE.MeshLambertMaterial({ color: 0xdedbd2 })));
-  out.update = (t) => { funi.time.value = t; };
-  return out;
+  return (t) => { funi.time.value = t; };
 }

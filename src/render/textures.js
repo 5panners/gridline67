@@ -134,10 +134,29 @@ const BRANDS = [
   { t: 'TRIDENT', s: 'GEAR OILS', bg: '#007a7a', fg: '#ffffff', ac: '#ffcf33', style: 'block' },
   { t: 'BRITANNIA', s: 'MOTOR INSURANCE', bg: '#ffffff', fg: '#c8102e', ac: '#012169', style: 'serif' },
 ];
-export const brandCount = BRANDS.length;
+// Belgium, French and Dutch side by side as on the roadsides of the day (all invented)
+const BRANDS_BE = [
+  { t: 'BELGOR', s: 'SUPER CARBURANT', bg: '#c8102e', fg: '#ffffff', ac: '#ffd200', style: 'block' },
+  { t: 'Abbaye de Montclair', s: 'BIÈRE BRUNE DES MOINES', bg: '#4a2412', fg: '#f3e3c3', ac: '#d6a23b', style: 'serif' },
+  { t: 'NOORDERBAND', s: 'AUTOBANDEN', bg: '#ffcc00', fg: '#111111', ac: '#c8102e', style: 'block' },
+  { t: 'Chocolat Lambiot', s: 'LE BON LAIT DES ARDENNES', bg: '#123d8f', fg: '#f7edd2', ac: '#e8b33a', style: 'script' },
+  { t: 'De Morgenbode', s: 'HET NIEUWS VAN DE DAG', bg: '#f4f0e4', fg: '#111111', ac: '#b3121b', style: 'serif' },
+  { t: 'LUBRIMA', s: 'HUILE POUR MOTEURS', bg: '#0a6b3d', fg: '#ffffff', ac: '#ffcf33', style: 'block' },
+  { t: 'Sultane', s: 'CIGARETTES · TABAC D’ORIENT', bg: '#7d1430', fg: '#e8d49a', ac: '#e8d49a', style: 'serif' },
+  { t: 'DE GOUDEN HAAN', s: 'PILS · FRIS VAN ’T VAT', bg: '#f2b705', fg: '#7a1712', ac: '#7a1712', style: 'block' },
+  { t: 'Bougies ÉCLATOR', s: 'L’ÉTINCELLE DES CHAMPIONS', bg: '#ffffff', fg: '#0b3c8c', ac: '#e30613', style: 'italic' },
+  { t: 'Clairbois', s: 'EAU MINÉRALE · SOURCE DES FAGNES', bg: '#dcecf2', fg: '#1b5e8a', ac: '#1f7a55', style: 'script' },
+  { t: 'RADIO ONDINE', s: 'POSTES DE RADIO ET TÉLÉVISION', bg: '#1b1b1b', fg: '#ffffff', ac: '#25a7e0', style: 'block' },
+  { t: 'Le Courrier Mosan', s: 'TOUTE LA COURSE · CHAQUE MATIN', bg: '#f1ead6', fg: '#16161a', ac: '#1d2b53', style: 'serif' },
+  { t: 'FREINS TITANOR', s: 'SÛRS PAR TOUS LES TEMPS', bg: '#e63223', fg: '#111111', ac: '#ffffff', style: 'block' },
+  { t: 'Gaufres Mère Colette', s: 'AU VRAI SUCRE PERLÉ', bg: '#f7e3b0', fg: '#8a2a17', ac: '#8a2a17', style: 'script' },
+  { t: 'Oude Jenever Van Rook', s: 'GESTOOKT SEDERT 1874', bg: '#1f3d2b', fg: '#f4ead2', ac: '#d6a23b', style: 'serif' },
+  { t: 'ACCUS VOLTAR', s: 'DÉMARRE TOUJOURS · START ALTIJD', bg: '#111111', fg: '#ff7a00', ac: '#ffffff', style: 'italic' },
+];
+export const brandsOf = (country) => (country === 'BE' ? BRANDS_BE : BRANDS);
 
-export function adBoard(i, w = 1024, h = 256) {
-  const b = BRANDS[i % BRANDS.length], c = canvas(w, h), x = c.getContext('2d');
+export function adBoard(b, w = 1024, h = 256) {
+  const c = canvas(w, h), x = c.getContext('2d');
   x.fillStyle = b.bg; x.fillRect(0, 0, w, h);
   x.strokeStyle = b.ac; x.lineWidth = h * 0.04; x.strokeRect(h * 0.05, h * 0.05, w - h * 0.1, h - h * 0.1);
   const fam = b.style === 'serif' ? '"Didot","Bodoni 72","Times New Roman",Georgia,serif' : b.style === 'script' ? '"Snell Roundhand","Brush Script MT","Apple Chancery",cursive' : '"Gill Sans","Gill Sans MT","Futura","Arial Black",Impact,sans-serif';

@@ -1,0 +1,6 @@
+// Bots learn the circuit: laps alone, backing off wherever they slide or run wide; the tidiest result is saved.
+import { writeFileSync } from 'fs'; import { ERAS } from '../../src/data/eras.js'; import { Track } from '../../src/sim/track.js'; import { World } from '../../src/sim/world.js';
+const ev = ERAS[0].events.find((e) => e.id === 'be1967'), T = new Track(ev.track), sk = +process.argv[3] || 0.995, def = { ...ev.car, gearbox: { ...ev.car.gearbox, ...ev.track.gearing[ev.car.id] } };
+const w = new World(T, {}), c = w.addCar(def, { ai: { skill: sk, ...ev.ai }, fuel: 60 }), D = w.drivers[0]; c.place(0, T.lineOffset(0), 45); let best = 1e9, err = 0, ps = 0, lap = 0, t0 = 0;
+for (let i = 0; lap < 11; i++) { w.step(.001); if (i % 10 === 0) { const e = Math.abs(c.t - T.lineOffset(c.s)); if (e > 1) err += e / 100; } if (c.s < 100 && ps > 13000) { lap++; const t = w.time - t0, cost = t + err; t0 = w.time; console.log(lap, t.toFixed(1), 'wide', err.toFixed(1)); err = 0; if (lap > 2 && t > 190 && t < 260 && cost < best) { best = cost; const a = [...D.trim].map((x) => +x.toFixed(3)); writeFileSync(process.argv[2], '// Learned by tools/spa/train.mjs: speed confidence for each 20 m of the lap\nexport default ' + JSON.stringify(a) + ';\n'); } } ps = c.s; }
+console.log('best', best.toFixed(1));

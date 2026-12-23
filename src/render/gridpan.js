@@ -14,6 +14,7 @@ export function gridPan(track, cars) {
   const eye = new THREE.Vector3(), aim = new THREE.Vector3(), pos = new THREE.Vector3(), q = new THREE.Quaternion(), p = {};
   const m = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
   const at = (behind, t, h, out) => { track.pointAt(((track.length - behind) % track.length + track.length) % track.length, t, p); return out.set(p.x, p.y + h, p.z); };
+  const w = Math.min(1, track.half / 7.5);   // narrower road, tighter sweep
   let time = 0;
   return {
     duration: travel + BLEND,
@@ -23,7 +24,7 @@ export function gridPan(track, cars) {
       time += dt;
       if (time >= travel + BLEND) return false;
       const k = Math.min(1, time / travel), d = from + (to - from) * (0.15 * smooth(k) + 0.85 * k);
-      at(d, 6 - 11.5 * smooth(k), 2.5 - 0.6 * smooth(k), eye);   // drifting across the road, a little lower at the back
+      at(d, w * (6 - 11.5 * smooth(k)), 2.5 - 0.6 * smooth(k), eye);   // drifting across the road, a little lower at the back
       at(d + 11, 0, 0.45, aim);
       q.setFromRotationMatrix(m.lookAt(eye, aim, UP));
       const b = smooth(Math.max(0, (time - travel) / BLEND));

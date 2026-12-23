@@ -103,6 +103,16 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
 #results .box{background:color-mix(in srgb,var(--cream) 40%,transparent);color:var(--ink);padding:28px;min-width:min(460px,92vw)}
 #results table{width:100%;border-collapse:collapse;font-size:16px}
 #results td{padding:4px 6px;border-bottom:1px solid #0002}
+.circuits{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.trackpick{display:grid;grid-template-columns:52px 1fr;gap:10px;align-items:center;text-align:left;padding:10px 12px;border:2px solid rgba(241,233,210,.35);background:var(--green2);color:var(--cream);border-radius:3px;cursor:pointer;font:inherit}
+.trackpick svg{width:52px;height:52px;fill:none;stroke:var(--cream);stroke-width:3;stroke-linejoin:round;opacity:.75}
+.trackpick b{display:block;font:700 17px/1.1 "Oswald",sans-serif;text-transform:uppercase}
+.trackpick span span{display:block;font-size:13px;line-height:1.35;opacity:.8;margin-top:3px}
+.trackpick:hover{border-color:var(--cream)}
+.trackpick[aria-checked=true]{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
+.trackpick[aria-checked=true] svg{stroke:var(--gold);opacity:1}
+.trackpick:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media(max-width:520px){.circuits{grid-template-columns:1fr}}
 @media(max-width:820px){#menu{grid-template-columns:1fr}#poster{position:relative;height:auto;min-height:42vh}#poster .kick{letter-spacing:.1em;font-size:11px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -114,22 +124,22 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
     <img class="hero" id="hero" src="__POSTER__" alt="" data-ferrari312="__ASSET_poster-ferrari312.jpg__" data-bt24="__ASSET_poster-bt24.jpg__">
     <div class="grain"></div>
     <div class="stamp"><div class="kick">Grand Prix racing · the 1960s</div><h1>Redline 67</h1></div>
-    <div class="caption"><span class="no" id="posterNo">5</span><div><b>British Grand Prix</b><br>Silverwood · 15 July 1967 · 80 laps</div></div>
+    <div class="caption"><span class="no" id="posterNo">5</span><div><b id="posterEvent">British Grand Prix</b><br><span id="posterWhere">Silverwood · 15 July 1967 · 80 laps</span></div></div>
   </div>
   <div id="panel">
-    <h2>British Grand Prix · Silverwood 1967</h2>
+    <h2 id="evTitle">British Grand Prix · Silverwood 1967</h2>
     <p class="lede" id="lede">The 2.927-mile airfield circuit, flat-out from Woodcote to Copse, with 120,000 people on the banks. A Kentblock V8 behind your shoulders and cross-ply tyres that warn you before they let go.</p>
     <div><p class="label" id="carLabel">Your car</p><div class="cars" id="cars" role="radiogroup" aria-labelledby="carLabel">
       <button class="carpick" role="radio" aria-checked="true" data-car="lotus49"><img src="__ASSET_thumb-lotus49.jpg__" alt=""><span class="t"><b>Linus 49</b><span>Kentblock DFV V8 · 408 bhp · 501 kg</span><em>Light and torquey — hits hard at 6,500 rpm</em></span></button>
       <button class="carpick" role="radio" aria-checked="false" data-car="ferrari312"><img src="__ASSET_thumb-ferrari312.jpg__" alt=""><span class="t"><b>Esferair 312/67</b><span>Tran 242 V12 · ~390 bhp · 540 kg</span><em>Screams to 10,800 rpm — softer low down</em></span></button>
       <button class="carpick" role="radio" aria-checked="false" data-car="bt24"><img src="__ASSET_thumb-bt24.jpg__" alt=""><span class="t"><b>Brabant BT24</b><span>Ripley V8 · ~335 bhp · 517 kg</span><em>Small and forgiving — pulls from low down</em></span></button>
     </div><input type="hidden" id="car" value="lotus49"></div>
-    <div class="card"><div><b>Silverwood GP</b><span>4.711 km · clockwise · 8 corners · lap record ~1:27</span></div></div>
+    <div><p class="label" id="trackLabel">Circuit</p><div class="circuits" id="circuits" role="radiogroup" aria-labelledby="trackLabel"></div></div>
     <div class="row"><button class="go" id="start">Start engine</button><button class="go alt" id="lapsBtn">Lap times</button><span id="note" style="font-size:14px;opacity:.75">Best with headphones. Runs entirely in your browser.</span></div>
     <div class="opts">
       <label>Session<select id="mode"><option value="practice">Practice — hot laps</option><option value="race">Race — standing start</option></select></label>
       <label>Opponents<select id="ai"><option>0</option><option>3</option><option selected>7</option><option>10</option><option>15</option><option>20</option></select></label>
-      <label>Race laps<select id="laps"><option selected>3</option><option>5</option><option>10</option><option>80</option></select></label>
+      <label>Race laps<select id="laps"><option selected>3</option><option>5</option><option>10</option><option value="full">Full distance</option></select></label>
       <label>Bot engine failures<select id="failRate"><option value="0">Off</option><option value="0.05">5% per car</option><option value="0.1" selected>10% per car</option><option value="0.2">20% per car (≈1967, full GP)</option><option value="0.35">35% per car</option><option value="0.5">50% per car</option></select></label>
       <label>Graphics<select id="quality"><option value="low">Low</option><option value="med">Medium</option><option value="high" selected>High</option></select></label>
       <label>Units<select id="units"><option value="mph">mph (period)</option><option value="kmh">km/h</option></select></label>
@@ -155,9 +165,10 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
       <label style="font-size:14px;display:flex;gap:8px;align-items:center;margin-top:8px">Wheel rotation used<select id="wheelRange"><option value="1">Full</option><option value="1.5">Quick (×1.5)</option><option value="2">Very quick (×2)</option></select></label>
       <div id="learnMsg"></div>
     </details>
+    <p style="font-size:12px;opacity:.6;margin:0">Francorbois map data © OpenStreetMap contributors (ODbL), via Overture Maps and the TUM racetrack database. Heights: EU-DEM and Copernicus GLO-30 © European Union / ESA.</p>
   </div>
 </div>
-<div id="loading" class="hidden"><div style="text-align:center"><div style="font:700 28px Oswald">Building Silverwood…</div><div id="loadTxt" style="opacity:.8;margin-top:6px">Surveying the airfield</div><div class="bar"><i id="loadBar"></i></div></div></div>
+<div id="loading" class="hidden"><div style="text-align:center"><div id="loadTitle" style="font:700 28px Oswald">Building the circuit…</div><div id="loadTxt" style="opacity:.8;margin-top:6px">Surveying the airfield</div><div class="bar"><i id="loadBar"></i></div></div></div>
 <div id="introCap" class="hidden">The grid · click, C or Enter to skip</div>
 <div id="hud" class="hidden">
   <div id="board"></div>

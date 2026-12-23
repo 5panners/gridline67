@@ -150,8 +150,8 @@ export class Starter {
     this.build();
     // the flag: cloth on the staff; Union flag at the start, chequered at the finish
     this.cloth = new Cloth(scene, 0.92, 0.56, 16, 9);
-    this.flagTex = { uk: flag('uk'), chq: flag('chequered') };
-    this.cloth.mat.map = this.flagTex.uk; this.flagKind = 'uk'; this.cloth.floor = p.y + 0.02;
+    this.flagTex = { nat: flag(track.def.flag || 'uk'), chq: flag('chequered') };
+    this.cloth.mat.map = this.flagTex.nat; this.flagKind = 'nat'; this.cloth.floor = p.y + 0.02;
     // inset camera: low and to one side, looking past him down the grid
     const fw = { x: Math.cos(f.h), z: Math.sin(f.h) };
     this.cam = new THREE.PerspectiveCamera(36, 1.5, 0.3, 400);
@@ -316,7 +316,7 @@ export class Starter {
     this.bones.neck.rotation.y = ly * 0.55; this.bones.head.rotation.y = ly * 0.35; this.bones.chest.rotation.y = ly * 0.1;
     this.bones.head.rotation.x = this.lookPitch.v;
     // the flag: pin the cloth along the staff, then step the cloth
-    const want = st === 'chequer' ? 'chq' : 'uk';
+    const want = st === 'chequer' ? 'chq' : 'nat';
     if (want !== this.flagKind) { this.flagKind = want; this.cloth.mat.map = this.flagTex[want]; this.cloth.mat.needsUpdate = true; }
     this.root.updateMatrixWorld(true);
     const hand = this.bones.wrR;

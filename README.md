@@ -1,6 +1,6 @@
 # Redline 67
 
-A browser F1 racing sim set in the 1960s: the Linus 49, Esferair 312/67 and Brabant BT24 at Silverwood, 1967.
+A browser F1 racing sim set in the 1960s: the Linus 49, Esferair 312/67 and Brabant BT24 at Silverwood and on the 14 km Ardennes road circuit of Francorbois, 1967.
 
 **Play:** https://5panners.github.io/gridline67/ (GitHub Pages; `docs/index.html` is the built game, written by `node tools/build.mjs`)
 Three.js rendering, a 1 kHz physics model with Magic Formula tyres, and Web Audio engine sound.
@@ -34,3 +34,10 @@ triangles) build `src/assets/brabant-bt24.glb` (standalone) and `brabant-bt24-ga
 
 `tools/blender/carlib.py` holds what both built cars share. The game loads them through `src/render/builtcar.js`;
 the car's physics is in `src/data/cars/bt24.js`.
+
+## Francorbois (Ardennes, 1967)
+
+The 14 km road circuit is traced from survey data: line, heights, woods and houses. How it was built, what it was
+checked against and what is estimated: [tools/spa/README.md](tools/spa/README.md). Map data © OpenStreetMap
+contributors (ODbL) via Overture Maps and the TUMFTM racetrack-database; heights EU-DEM and Copernicus GLO-30
+© European Union / ESA. `src/data/tracks/spa1967.data.js` is offered under the ODbL.

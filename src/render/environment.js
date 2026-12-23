@@ -39,11 +39,12 @@ export function buildSky(scene, def) {
   });
   const sky = new THREE.Mesh(geo, mat); sky.renderOrder = -10; sky.frustumCulled = false;
   scene.add(sky);
-  scene.fog = new THREE.FogExp2(0xaebfc9, 0.00042);
-  const hemi = new THREE.HemisphereLight(0xc6d8ee, 0x5f6b3e, 1.05); scene.add(hemi);
+  scene.fog = new THREE.FogExp2(0xaebfc9, def.scenery === 'ardennes' ? 0.00032 : 0.00042);
+  const hemi = new THREE.HemisphereLight(0xc6d8ee, 0x5f6b3e, def.scenery === 'ardennes' ? 1.35 : 1.05); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
   sun.position.copy(sunDir).multiplyScalar(400);
   sun.castShadow = true;
+  if (def.scenery === 'ardennes') sun.shadow.intensity = 0.8;   // light filters through the spruces
   sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.02;
   const sc = sun.shadow.camera; sc.left = -60; sc.right = 60; sc.top = 60; sc.bottom = -60; sc.near = 10; sc.far = 900;
   scene.add(sun); scene.add(sun.target);
