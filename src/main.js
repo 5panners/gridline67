@@ -515,7 +515,7 @@ function starterPanel(dt) {
   if (race && world.raceState === 'countdown') { st = world.raceClock > 4 ? 'idle' : 'raised'; cap = world.raceClock > 4 ? 'The starter takes his place' : 'Union flag raised'; }
   else if (race && startedAt != null && simTime - startedAt < 3) { st = 'drop'; cap = 'Flag drops — they\'re away!'; }
   else if (race && world.finishOrder.length && (simTime < flagUntil || world.finishOrder.length < world.cars.length)) { st = 'chequer'; cap = `Chequered flag — ${world.finishOrder[world.finishOrder.length - 1].name}`; }
-  const show = hudOn && !intro && !photo.freeze && race && (world.raceState === 'countdown' || st === 'drop' || (st === 'chequer' && simTime < flagUntil));
+  const show = hudOn && !tuner.visible && $('bdPanel').classList.contains('hidden') && !intro && !photo.freeze && race && (world.raceState === 'countdown' || st === 'drop' || (st === 'chequer' && simTime < flagUntil));
   starter.set(st); if (!photo.freeze) starter.update(dt, world.cars, camera.position, show);
   starterEl.classList.toggle('hidden', !show);
   if (!show) return;

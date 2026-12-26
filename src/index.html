@@ -186,6 +186,31 @@ body:has(#bdPanel:not(.hidden)) #bdRead{display:none}
 #poster h1{font-size:44px}#poster .caption .no{width:38px;font-size:20px}#poster .caption{font-size:11px;gap:12px}#poster .caption b{font-size:14px}
 #panel{padding:12px 18px;gap:12px}.startbar{margin:auto -18px -12px!important;padding:7px 18px!important}.startbar .go{min-height:40px;padding:6px 16px;font-size:17px}#padHint{margin-top:2px}
 }
+/* ---------- every panel over the game lets half the picture through; its text and controls stay solid */
+:root{--see:50%}
+#board,#standings,#inst,#msg,#help,#introCap,#starterCam span{background:color-mix(in srgb,#000 var(--see),transparent)!important}
+#tuner,#setup,#pause .box{background:color-mix(in srgb,#0b2a1a var(--see),transparent)!important}
+#bdPanel,#bdRead{background:color-mix(in srgb,#09121a var(--see),transparent)!important}
+#results .box,#lapsBox .box{background:color-mix(in srgb,var(--cream) var(--see),transparent)!important}
+#pause{background:#0002}#lapsBox{background:#0002!important}
+#board,#standings,#inst,#msg,#help,#introCap,#tuner,#setup,#bdPanel,#bdRead,#pause .box>:first-child,.plevel{text-shadow:0 1px 2px #000,0 0 4px #000a}
+#results .box,#lapsBox .box{text-shadow:0 0 3px #f1e9d2,0 0 6px #f1e9d2}
+#tuner button.on,#tuner button.primary,#setup button.primary,#bdPanel button.primary,#results button,#lapsBox button.on,#lapsBox .close{text-shadow:none}
+#tuner .help,#setup .help,#bdPanel .help,#tuner .note,#setup .note{opacity:.9!important}
+#lapsBox .sub,#lapsBox th,#lapsBox .sum small,#lapsBox .sum span,#lapsBox .empty{opacity:.9}
+#padHint b,#bdRead .st{text-shadow:none}
+/* one see-through panel at a time: what lies underneath steps aside while it is open */
+body:has(#lapsBox:not(.hidden)) :is(#pause .box,#results .box,#tuner,#setup,#bdPanel,#bdRead),
+body:has(:is(#tuner,#bdPanel):not(.hidden)) #board,
+body:has(#setup:not(.hidden)) :is(#standings,#help,#bdRead),
+body:has(#bdRead:not(.hidden)) #help,
+body:has(:is(#pause,#results,#lapsBox):not(.hidden)) :is(#inst,#msg,#help),
+body:has(#pause:not(.hidden)) :is(#results,#tuner,#setup,#bdPanel,#bdRead),
+body:has(#pause:not(.hidden)) #results .box{visibility:hidden}
+@media(max-width:700px) and (orientation:portrait){
+body:has(:is(#tuner,#setup,#bdPanel):not(.hidden)) :is(#inst,#msg){visibility:hidden}
+body:has(:is(#tuner,#setup,#bdPanel):not(.hidden)) :is(#board,#standings){visibility:visible}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
