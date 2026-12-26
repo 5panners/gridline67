@@ -3,6 +3,7 @@
 // is in view, and near enough not to be lost in the haze, is drawn.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { grassMaterial, tarmacMaterial } from './look.js';
 import { asphalt, grass, concrete, brick, canvas, tex, rand, textBoard, scoreboard, planks, corrugated } from './textures.js';
 import { makeBoards, makeSigns } from './trackmesh.js';
 import { Batch, placeAt, box } from './structures.js';
@@ -57,8 +58,8 @@ function eachPiece(track, fn) { const n = Math.round(track.length / PIECE), L = 
 // ------------------------------------------------------------------ road and verges
 function buildRoad(scene, track, range) {
   const half = track.half, H = (s, t, x, z) => track.heightAtST(s, t, x, z);
-  const mRoad = new THREE.MeshStandardMaterial({ map: asphalt(), vertexColors: true, roughness: 0.9, metalness: 0 });
-  const mVerge = new THREE.MeshLambertMaterial({ map: grass(), vertexColors: true });
+  const mRoad = tarmacMaterial(asphalt(), half);
+  const mVerge = grassMaterial(grass());
   const nR = 10, inP = (s, side) => side === track.pitSide && track.inPits(s);
   const OFF = [0, 0.18, 0.7, 1.5, 2.6, 3.8, 5.5, 8, 12, 18, 26, 36, 48, 60, 70, 76];
   eachPiece(track, (s0, s1, mid) => {
@@ -113,7 +114,7 @@ function canopy() {
 
 // ------------------------------------------------------------------ the valley: hills from the elevation model
 function buildLand(scene, track) {
-  const T = track.ter, X1 = T.x0 + (T.nx - 1) * T.cell, Z1 = T.z0 + (T.nz - 1) * T.cell, CH = 500, mat = new THREE.MeshLambertMaterial({ map: grass(), vertexColors: true }), loc = {}, c3 = [0, 0, 0], mats = [mat, new THREE.MeshLambertMaterial({ map: canopy(), vertexColors: true })];
+  const T = track.ter, X1 = T.x0 + (T.nx - 1) * T.cell, Z1 = T.z0 + (T.nz - 1) * T.cell, CH = 500, mat = grassMaterial(grass()), loc = {}, c3 = [0, 0, 0], mats = [mat, new THREE.MeshLambertMaterial({ map: canopy(), vertexColors: true })];
   mat.map.repeat.set(1, 1);
   for (let cx = T.x0; cx < X1 - 1; cx += CH) for (let cz = T.z0; cz < Z1 - 1; cz += CH) {
     const l = track.locate(cx + CH / 2, cz + CH / 2, -1, {}), dc = Math.hypot(track.x[l.idx] - cx - CH / 2, track.z[l.idx] - cz - CH / 2);
@@ -173,7 +174,7 @@ function buildRoadside(scene, track, range) {
   const half = track.half, L = track.length;
   const hc = canvas(256, 128), hx = hc.getContext('2d'); hx.fillStyle = '#2d4a1d'; hx.fillRect(0, 0, 256, 128);
   for (let i = 0; i < 5200; i++) { const g = 60 + rand() * 75; hx.fillStyle = `rgb(${g * 0.55 | 0},${g | 0},${g * 0.32 | 0})`; hx.fillRect(rand() * 256, rand() * 128, 1 + rand() * 4, 1 + rand() * 3); }
-  const mHedge = new THREE.MeshLambertMaterial({ map: tex(hc, { repeat: true }), vertexColors: true });
+  const mHedge = new THREE.MeshLambertMaterial({ color: 0xd8c8d0, map: tex(hc, { repeat: true }), vertexColors: true });
   const wc = canvas(256, 64), wx = wc.getContext('2d'); wx.clearRect(0, 0, 256, 64); wx.fillStyle = '#6f675a'; for (const y of [8, 28, 48]) wx.fillRect(0, y, 256, 2);
   const mWire = new THREE.MeshLambertMaterial({ map: tex(wc, { repeat: true }), alphaTest: 0.35, side: THREE.DoubleSide }), mPost = new THREE.MeshLambertMaterial({ color: 0x6a5a45 });
   const kindAt = (s, side) => {   // changes every ~90 m; hedges in open country, wire in the woods, nothing where the pits or a house stand
@@ -281,10 +282,11 @@ function buildVenue(scene, track, crowd, tm, Q, range) {
   // stands
   const stand = (s0, s1, side, { t0, rows = 10, roof = true }) => {
     for (let s = s0; s < s1; s += 6) {
-      const m = s + 3, t = side * t0, y = track.heightAtST(m, t, ...(() => { const p = P(m, t); return [p.x, p.z]; })()), a = (k, g) => B.add(k, placeAt(g, track, m, t, 0, 0, y)), dep = rows * 0.85, top = 0.7 + rows * 0.42;
+      const m = s + 3, t = side * t0, y = track.heightAtST(m, t, ...(() => { const p = P(m, t); return [p.x, p.z]; })()), sl = (track.centreHeight(m + 3) - track.centreHeight(m - 3)) / 6,
+        a = (k, g) => { const q = g.attributes.position; for (let i = 0; i < q.count; i++) q.setY(i, q.getY(i) + q.getX(i) * sl); B.add(k, placeAt(g, track, m, t, 0, 0, y)); }, dep = rows * 0.85, top = 0.7 + rows * 0.42;
       const st = []; for (let r = 0; r < rows; r++) st.push(box(6.05, 1.5 + r * 0.42, 0.85, 0, -1, side * r * 0.85)); a('wood', mergeGeometries(st)); a('woodDark', box(6.05, top + 3.2, 0.25, 0, -1, side * dep));
       if (roof) { const g = new THREE.PlaneGeometry(6.1, dep + 2.4); g.rotateX(-Math.PI / 2); g.rotateX(side * -0.1); g.translate(0, top + 3, side * (dep / 2 - 0.6)); a('roof', g); a('steel', box(0.14, top + 2.6, 0.14, -3, 0, side * -0.4)); }
-      for (let r = 0; r < rows; r++) for (let k = 0; k < 11; k++) if (rand() < 0.84) { const p = P(s + k * 0.55 + rand() * 0.2, side * (t0 + r * 0.85 + 0.1)); crowd.add(p.x, y + 0.02 + r * 0.42, p.z, 0.92, 1); }
+      for (let r = 0; r < rows; r++) for (let k = 0; k < 11; k++) if (rand() < 0.84) { const u = k * 0.55 + rand() * 0.2, p = P(s + u, side * (t0 + r * 0.85 + 0.1)); crowd.add(p.x, y + (u - 3) * sl + 0.02 + r * 0.42, p.z, 0.92, 1); }
       if (rand() < 0.85) tm.addBoard(m, side * (t0 - 0.55), side, 5.8, 0.95, 0.05);
     }
     const c = P((s0 + s1) / 2, side * (t0 + 4)); crowd.zone(c.x, c.z, (s1 - s0) * rows); occ.push([c.x, c.z, (s1 - s0) / 2 + 9]); pa.push(new THREE.Vector3(c.x, c.y + 8, c.z)); flagSpots.push([s0 + 3, side * (t0 + rows * 0.85), rows * 0.42 + 6.4, 'be'], [s1 - 3, side * (t0 + rows * 0.85), rows * 0.42 + 6.4, 'fr']);

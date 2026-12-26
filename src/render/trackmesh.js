@@ -1,6 +1,7 @@
 // Road surface, verges & earth banks, painted lines, kerbs, start grid, fences, hoardings, signs.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { grassMaterial, tarmacMaterial } from './look.js';
 import { asphalt, concrete, canvas, tex, adBoard, brandsOf, textBoard, rand, grass } from './textures.js';
 
 const F = {};
@@ -53,11 +54,11 @@ export function buildTrack(scene, track, Q) {
   };
   const asp = asphalt(); asp.repeat.set(1, 1);
   const roadGeo = strip(track, 0, L, 2, roadCols, (s, t, x, z) => H(s, t, x, z) + 0.01, roadCol, [1 / 7.5, 1 / 7.5]);
-  const road = new THREE.Mesh(roadGeo, new THREE.MeshStandardMaterial({ map: asp, vertexColors: true, roughness: 0.92, metalness: 0 }));
+  const road = new THREE.Mesh(roadGeo, tarmacMaterial(asp, half));
   road.receiveShadow = true; scene.add(road);
 
   // ---- verges & earth banks (both sides) with trodden spectator crests
-  const g = grass();
+  const turf = grassMaterial(grass());
   for (const side of [-1, 1]) {
     const B = track.boundary;
     const offs = [0, 0.25, 0.8, 1.8, 3.5, 6, 9, 13, 18, B - half - 8, B - half - 4, B - half - 1.5, B - half, B - half + 0.6, B - half + 1.3, B - half + 2.2, B - half + 3.4, B - half + 4.6, B - half + 5.6, B - half + 7.5, B - half + 10, B - half + 13];
@@ -72,7 +73,7 @@ export function buildTrack(scene, track, Q) {
       const n = 0.9 + 0.2 * Math.sin(s * 0.05 + t) * Math.sin(s * 0.011);
       return [r * n, gg * n, b * n];
     }, [1 / 9, 1 / 9]);
-    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: g, vertexColors: true }));
+    const m = new THREE.Mesh(geo, turf);
     m.receiveShadow = true; scene.add(m);
   }
 

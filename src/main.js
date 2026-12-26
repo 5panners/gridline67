@@ -4,7 +4,8 @@ import { Track } from './sim/track.js';
 import { World } from './sim/world.js';
 import { BOT_LEVELS, levelOf, botSettings, AdaptiveField } from './sim/levels.js';
 import { ERAS, RIVALS, CARS } from './data/eras.js';
-import { buildSky, buildGround, buildHorizon } from './render/environment.js';
+import { Tufts } from './render/tufts.js';
+import { buildSky, loadSky, buildGround, buildHorizon } from './render/environment.js';
 import { buildTrack } from './render/trackmesh.js';
 import { buildStructures } from './render/structures.js';
 import { buildProps } from './render/props.js';
@@ -27,8 +28,8 @@ import { gridPan } from './render/gridpan.js';
 const $ = (id) => document.getElementById(id);
 const QUALITY = {
   low: { pr: 1, shadow: 1024, groundSeg: 170, crowd: 0.45, trees: 450, carLots: 60, mirrors: false, antialias: false },
-  med: { pr: 1.25, shadow: 2048, groundSeg: 210, crowd: 0.7, trees: 900, carLots: 100, mirrors: true, antialias: true },
-  high: { pr: 1.5, shadow: 4096, groundSeg: 260, crowd: 1, trees: 1500, carLots: 150, mirrors: true, antialias: true },
+  med: { pr: 1.25, shadow: 2048, groundSeg: 210, crowd: 0.7, trees: 900, carLots: 100, mirrors: true, antialias: true, tufts: 26 },
+  high: { pr: 1.5, shadow: 4096, groundSeg: 260, crowd: 1, trees: 1500, carLots: 150, mirrors: true, antialias: true, tufts: 60 },
 };
 const PREFS = 'gridline.prefs.v1';
 const loadPrefs = () => { try { return JSON.parse(localStorage.getItem(PREFS)) || {}; } catch { return {}; } };
@@ -159,7 +160,7 @@ function readMenu() {
 // ------------------------------------------------------------------ renderer & scene
 let renderer, scene, camera, rig, track, world, built = null, builtQuality = null;
 let debrisMs = 0, unitsNow = null, starter = null, startedAt = null, flagUntil = 0;   // unitsNow: units switched with U (not saved)
-let skids = null, smoke = null, oilSmoke = null, debris = null, player = null, playerVis = null, cockpit = null, visuals = [], mirrorRT = null, mirrorCam = null;
+let skids = null, tufts = null, smoke = null, oilSmoke = null, debris = null, player = null, playerVis = null, cockpit = null, visuals = [], mirrorRT = null, mirrorCam = null;
 let paused = false, running = false, hudOn = true, lastT = 0, simTime = 0;
 let msgUntil = 0, finishShown = false, parkedT = 0, frameMs = 16, propsFx = null, skyFx = null, structures = null, crowd = null;
 
@@ -170,7 +171,7 @@ async function buildWorld(Q) {
   if (!renderer) {
     renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: Q.antialias, powerPreference: 'high-performance' });
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+    renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1.0;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.1, 6000);
     addEventListener('resize', resize);
@@ -184,7 +185,7 @@ async function buildWorld(Q) {
   scene = new THREE.Scene();
   await progress(0.05, event.track.survey ? 'Surveying fourteen kilometres of road' : 'Surveying the airfield');
   if (!track || track.def !== event.track) track = new Track(event.track);
-  await progress(0.12, 'Painting the sky');
+  await progress(0.12, 'Painting the sky'); await loadSky();
   skyFx = buildSky(scene, event.track);
   skyFx.sun.shadow.mapSize.set(Q.shadow, Q.shadow);
   if (event.track.scenery === 'ardennes') {
@@ -207,6 +208,7 @@ async function buildWorld(Q) {
   await progress(0.9, 'Warming the Kentblock');
   await loadCarModel(renderer);
   skids = new SkidMarks(scene); smoke = new TyreSmoke(scene); oilSmoke = new TyreSmoke(scene, { color: [0.045, 0.04, 0.036], alpha: 1.9, life: 1.7 }); debris = new Debris(scene);
+  tufts = Q.tufts ? new Tufts(scene, track, { perM: Q.tufts }) : null;
   rig = new CameraRig(camera, track);
   if (Q.mirrors) {
     mirrorRT = new THREE.WebGLRenderTarget(256, 128);
@@ -642,7 +644,7 @@ function loop(now) {
   if (photo.cam) { photo.cam(camera); camera.updateProjectionMatrix(); }
   // shadows & sky follow the action
   tmpV.set(focus.pos.x, focus.pos.y, focus.pos.z);
-  skyFx.update(simTime, rig.view === 'tv' || rig.view === 'heli' ? tmpV : tmpV);
+  skyFx.update(simTime, tmpV, camera); if (tufts) tufts.update(simTime, camera.position);
   propsFx && propsFx.update(simTime, camera.position);
   // nearest rival for the crowd's head-turning
   let near = null, nd = 1e9; for (const c of world.cars) if (c !== focus) { const d = (c.pos.x - focus.pos.x) ** 2 + (c.pos.z - focus.pos.z) ** 2; if (d < nd) { nd = d; near = c; } }

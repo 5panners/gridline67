@@ -6,6 +6,7 @@
 //   scene.add(makeForest([{ kind: 'oak', x, y, z, scale: 1, turn: 0.4, variant: 2 }, ...], { chunk: 250 }));
 import * as THREE from 'three';
 import { TREE_ATLAS as A } from './treeAtlas.js';
+import { noiseTex } from './look.js';
 import atlasUrl from '../assets/trees.webp';
 
 export const TREE_KINDS = [...new Set(A.trees.map((t) => t.kind))];
@@ -76,6 +77,16 @@ function treeMaterials(soft) {
       : new THREE.MeshLambertMaterial({ map, alphaTest: 0.45 }),
     new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: smap, alphaTest: 0.45 }),
   ];
+  // leaves: the baked pictures are smooth close to, so sprays of leaves are drawn over them and the outline is broken up
+  m[0].vertexColors = true; m[0].customProgramCacheKey = () => 'tree' + soft;
+  m[0].onBeforeCompile = (s) => {
+    s.uniforms.uNoise = { value: noiseTex() }; s.uniforms.uRep = { value: new THREE.Vector2(AW / A.tile * 3.1, AH / A.tile * 3.1) };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uNoise; uniform vec2 uRep;').replace('#include <map_fragment>', `
+      vec4 tc = texture2D(map, vMapUv); vec2 n1 = texture2D(uNoise, vMapUv * uRep).rg, n2 = texture2D(uNoise, vMapUv.yx * uRep.yx * 2.7).rg;
+      float lf = n1.r * 0.3 + n2.g * 0.4 + texture2D(uNoise, vMapUv * uRep * 6.3).r * 0.3; tc.rgb = (tc.rgb + vec3(0.010, 0.013, 0.004) * tc.a) * (0.45 + 2.1 * smoothstep(0.2, 0.85, lf)); tc.rgb = mix(vec3(dot(tc.rgb, vec3(0.3, 0.6, 0.1))), tc.rgb, 0.8);
+      tc.a = clamp(tc.a + (n2.r * 0.6 + n1.g * 0.4 - 0.62) * 1.5 * (1.0 - tc.a * tc.a * 0.9), 0.0, 1.0) * step(0.02, tc.a);
+      diffuseColor *= tc;`);
+  };
   // three.js copies the visible material's alpha test (none, with soft edges) on to the shadow material before drawing
   // it, which would make each tree cast its whole rectangle: hold the value
   Object.defineProperty(m[1], 'alphaTest', { get: () => 0.45, set() {}, enumerable: true, configurable: true });
@@ -112,18 +123,21 @@ export function makeForest(list, { chunk = 250, shadows = true, soft = false } =
   for (const t of list) { const key = `${Math.floor(t.x / chunk)},${Math.floor(t.z / chunk)}`; if (!cells.has(key)) cells.set(key, []); cells.get(key).push(t); }
   for (const ts of cells.values()) {
     const n = ts.reduce((a, t) => a + treeGeometry(pick(t)).pos.length / 3, 0);
-    const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), nor = new Float32Array(n * 3);
+    const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), nor = new Float32Array(n * 3), col = new Uint8Array(n * 3);
     let o = 0;
     for (const t of ts) {
-      const g = treeGeometry(pick(t)), P = g.pos, U = g.uv, k = t.scale ?? 1, c = Math.cos(t.turn ?? 0), sn = Math.sin(t.turn ?? 0);
+      const g = treeGeometry(pick(t)), P = g.pos, U = g.uv, k = t.scale ?? 1, top = pick(t).size * 0.8, h1 = Math.abs(Math.sin(t.x * 12.9 + t.z * 78.2) * 43758.5) % 1, h2 = (h1 * 57.3) % 1, c = Math.cos(t.turn ?? 0), sn = Math.sin(t.turn ?? 0);
       for (let i = 0; i < P.length / 3; i++, o++) {
         const x = P[i * 3] * k, y = P[i * 3 + 1] * k, z = P[i * 3 + 2] * k;   // turned about the vertical: x' = x cos + z sin, z' = -x sin + z cos
         pos[o * 3] = t.x + x * c + z * sn; pos[o * 3 + 1] = t.y + y; pos[o * 3 + 2] = t.z - x * sn + z * c;
-        uv[o * 2] = U[i * 2]; uv[o * 2 + 1] = U[i * 2 + 1]; nor[o * 3 + 1] = 1;   // lit as from above: no plane goes dark (the pictures are already shaded)
+        uv[o * 2] = U[i * 2]; uv[o * 2 + 1] = U[i * 2 + 1]; nor[o * 3 + 1] = 1;
+        const lit = 150 + 50 * Math.min(1, Math.max(0, P[i * 3 + 1] / top)) + 22 * (h2 - 0.5);   // darker towards the foot; every tree its own green
+        col[o * 3] = lit * (0.94 + 0.24 * h1); col[o * 3 + 1] = lit; col[o * 3 + 2] = lit * (0.92 + 0.16 * h2);
+         // lit as from above: no plane goes dark (the pictures are already shaded)
       }
     }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 3, true));
     g.computeBoundingSphere();
     const mesh = new THREE.Mesh(g, mat); mesh.customDepthMaterial = depth; mesh.castShadow = shadows; mesh.matrixAutoUpdate = false;
     group.add(mesh);

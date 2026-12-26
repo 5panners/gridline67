@@ -187,7 +187,7 @@ export function drawFlags(scene, track, spots) {
         float k = kind.x; vUv = vec2((mod(k,4.0) + uv.x)/4.0, (1.0 - floor(k/4.0) - 1.0 + uv.y)/2.0 + 0.5*0.0);
         vUv.y = (floor(k/4.0) == 0.0 ? 0.5 : 0.0) + uv.y*0.5;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.0); }`,
-    fragmentShader: `uniform sampler2D atlas; varying vec2 vUv; varying float vSh; void main(){ vec4 c = texture2D(atlas, vUv); gl_FragColor = vec4(c.rgb*vSh, 1.0); }`,
+    fragmentShader: `uniform sampler2D atlas; varying vec2 vUv; varying float vSh; void main(){ vec4 c = texture2D(atlas, vUv); gl_FragColor = vec4(pow(c.rgb, vec3(2.2)) * vSh * 1.1, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`,
   });
   const fm = new THREE.Mesh(fgeo, fmat); fm.frustumCulled = false; scene.add(fm);
   if (poleG.length) scene.add(new THREE.Mesh(mergeGeometries(poleG), new THREE.MeshLambertMaterial({ color: 0xdedbd2 })));

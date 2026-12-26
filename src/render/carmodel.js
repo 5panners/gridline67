@@ -5,6 +5,8 @@
 // Model space (glTF): x = car's left, y up, z forward, ground at y = 0.
 // Body space (physics): x forward, y up, z right, origin at the CG.
 import * as THREE from 'three';
+import { loadSky, skyTexture, SKY_VERT, SKY_FRAG } from './environment.js';
+import { HAZE } from './look.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -34,7 +36,7 @@ export async function loadCarModel(renderer) {
   const scene = gltf.scene; scene.updateMatrixWorld(true);
   tightenGrip(scene);
   swapLotusHead(scene);
-  const env = makeEnv(renderer);
+  const env = await makeEnv(renderer);
   const mats = {};
   scene.traverse(o => {
     if (!o.isMesh) return;
@@ -115,19 +117,14 @@ function tightenGrip(scene) {
 }
 
 // A small outdoor environment (sky, bright horizon, grass, sun) so paint and metal have something to reflect.
-function makeEnv(renderer) {
+async function makeEnv(renderer) {
+  await loadSky();
   const s = new THREE.Scene();
-  const g = new THREE.SphereGeometry(50, 48, 24), pos = g.attributes.position, cols = [];
-  const top = new THREE.Color(0x5f86c0), hor = new THREE.Color(0xe4e8e6), gnd = new THREE.Color(0x46552f), c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i) / 50;
-    if (y > 0) c.copy(hor).lerp(top, Math.pow(y, 0.55)); else c.copy(hor).lerp(gnd, Math.min(1, -y * 5));
-    cols.push(c.r, c.g, c.b);
-  }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-  s.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
-  const sun = new THREE.Mesh(new THREE.SphereGeometry(3.5, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.95, 0.85).multiplyScalar(25) }));
-  sun.position.set(-22, 36, 14); s.add(sun);
+  const sunDir = new THREE.Vector3(-0.42, 0.78, 0.32).normalize();
+  const g = new THREE.SphereGeometry(50, 48, 24), mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { map: { value: skyTexture() }, sunDir: { value: sunDir }, haze: { value: HAZE } }, vertexShader: SKY_VERT,
+    fragmentShader: `${SKY_FRAG} void main(){ vec3 d = normalize(vDir), c = skyColour(d); float sd = max(dot(d, sunDir), 0.0); c += vec3(1.0, 0.93, 0.8) * smoothstep(0.996, 0.9985, sd) * 26.0;
+      vec3 gnd = mix(vec3(0.10, 0.13, 0.05), vec3(0.085, 0.082, 0.078), smoothstep(-0.12, -0.35, d.y)); gl_FragColor = vec4(d.y < 0.0 ? gnd : c * 0.85, 1.0); }` });
+  s.add(new THREE.Mesh(g, mat));
   // a couple of grandstand-roof shapes on the horizon break up the reflections
   const dark = new THREE.MeshBasicMaterial({ color: 0x2e2a26 });
   for (const a of [0.4, 2.2, 4.1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(30, 6, 2), dark); b.position.set(Math.cos(a) * 45, 2, Math.sin(a) * 45); b.lookAt(0, 2, 0); s.add(b); }

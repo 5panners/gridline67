@@ -1,54 +1,59 @@
 // Sky, sun, fog, terrain ground and distant horizon.
 import * as THREE from 'three';
 import { canvas, tex, grass, rand } from './textures.js';
+import { HAZE, grassMaterial } from './look.js';
+import skyUrl from '../assets/sky.webp';
+
+let skyT = null, skyReady = null;
+/** resolves when the picture has been decoded */
+export const loadSky = () => { skyTexture(); return skyReady; };
+export function skyTexture() {
+  if (skyT) return skyT;
+  const img = new Image(); skyT = new THREE.Texture(img); skyT.colorSpace = THREE.SRGBColorSpace; skyT.wrapS = THREE.RepeatWrapping; skyT.minFilter = THREE.LinearFilter; skyT.generateMipmaps = false;
+  skyReady = new Promise((ok) => { img.onload = img.onerror = () => { skyT.needsUpdate = true; ok(); }; }); img.src = skyUrl; return skyT;
+}
+export const SKY_VERT = 'varying vec3 vDir; void main(){ vDir = position; vec4 p = modelViewMatrix*vec4(position,1.); gl_Position = projectionMatrix*p; gl_Position.z = gl_Position.w; }';
+export const SKY_FRAG = `varying vec3 vDir; uniform sampler2D map; uniform vec3 sunDir; uniform vec3 haze;
+  vec3 skyColour(vec3 d){
+    float el = asin(clamp(d.y, 0.0, 1.0)), se = asin(sunDir.y), be = 0.8901;                  // 51 degrees: the sun in the picture
+    el = el < se ? el * be / se : 1.5708 - (1.5708 - el) * (1.5708 - be) / (1.5708 - se);
+    float az = atan(sunDir.x * d.z - sunDir.z * d.x, dot(d.xz, sunDir.xz)) / 6.28318;
+    vec3 c = textureLod(map, vec2(az, clamp(pow(el / 1.5708, 0.7407), 0.0005, 0.9995)), 0.0).rgb * 1.45;
+    return mix(c, haze, smoothstep(0.05, -0.01, d.y));
+  }`;
 
 export function buildSky(scene, def) {
   const sunEl = def.sun.elevation * Math.PI / 180, sunAz = def.sun.azimuth * Math.PI / 180;
   const sunDir = new THREE.Vector3(Math.cos(sunEl) * Math.sin(sunAz), Math.sin(sunEl), -Math.cos(sunEl) * Math.cos(sunAz)).normalize();
+  // the sky is a picture of ray-marched cumulus (tools/sky/bake.py), turned so that its sun stands where ours does
   const geo = new THREE.SphereGeometry(5000, 48, 24);
   const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { sunDir: { value: sunDir }, time: { value: 0 }, cloud: { value: def.weather.cloud } },
-    vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = modelViewMatrix*vec4(position,1.); gl_Position = projectionMatrix*p; gl_Position.z = gl_Position.w; }`,
-    fragmentShader: `
-      varying vec3 vDir; uniform vec3 sunDir; uniform float time; uniform float cloud;
-      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
-      float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
-      float fbm(vec2 p){ float a=0.5, s=0.; for(int i=0;i<6;i++){ s+=a*n(p); p*=2.03; a*=0.5; } return s; }
-      void main(){
-        vec3 d = normalize(vDir);
-        float y = max(d.y, 0.0);
-        vec3 zen = vec3(0.24,0.42,0.72), hor = vec3(0.70,0.78,0.86);
-        vec3 col = mix(hor, zen, pow(y, 0.55));
-        float sd = max(dot(d, sunDir), 0.0);
-        col += vec3(1.0,0.9,0.7) * pow(sd, 8.0) * 0.25 + vec3(1.0,0.95,0.85) * pow(sd, 900.0) * 6.0;
-        // British summer cumulus
-        if (d.y > 0.0) {
-          vec2 uv = d.xz / (d.y + 0.12) * 1.3 + vec2(time*0.004, time*0.0015);
-          float c = fbm(uv);
-          float cov = smoothstep(0.62 - cloud*0.32, 0.86, c);
-          float shade = fbm(uv*1.7 + 3.1);
-          vec3 cc = mix(vec3(0.62,0.64,0.68), vec3(1.0,0.99,0.96), smoothstep(0.3,0.75,shade)) ;
-          cc += vec3(1.,0.95,0.8)*pow(sd,6.)*0.25;
-          col = mix(col, cc, cov * smoothstep(0.0, 0.08, d.y));
-        }
-        col = mix(col, vec3(0.72,0.77,0.80), exp(-y*14.0)*0.55);
-        if (d.y < 0.) col = vec3(0.45,0.5,0.45);
-        gl_FragColor = vec4(col, 1.0);
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { map: { value: skyTexture() }, sunDir: { value: sunDir }, haze: { value: HAZE } }, vertexShader: SKY_VERT,
+    fragmentShader: `${SKY_FRAG}
+      void main(){ vec3 d = normalize(vDir); gl_FragColor = vec4(skyColour(d), 1.0);
+        float sd = max(dot(d, sunDir), 0.0); gl_FragColor.rgb += vec3(1.0,0.93,0.8) * (smoothstep(0.99985, 0.99996, sd) * 30.0 + pow(sd, 700.0) * 1.6);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`,
   });
   const sky = new THREE.Mesh(geo, mat); sky.renderOrder = -10; sky.frustumCulled = false;
   scene.add(sky);
-  scene.fog = new THREE.FogExp2(0xaebfc9, def.scenery === 'ardennes' ? 0.00032 : 0.00042);
-  const hemi = new THREE.HemisphereLight(0xc6d8ee, 0x5f6b3e, def.scenery === 'ardennes' ? 1.35 : 1.05); scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
+  scene.fog = new THREE.FogExp2(HAZE, def.scenery === 'ardennes' ? 0.00032 : 0.00042);
+  const hemi = new THREE.HemisphereLight(0xc6d8ee, 0x6b7050, def.scenery === 'ardennes' ? 1.25 : 1.0); scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xffedd2, 3.15);
   sun.position.copy(sunDir).multiplyScalar(400);
   sun.castShadow = true;
   if (def.scenery === 'ardennes') sun.shadow.intensity = 0.8;   // light filters through the spruces
   sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.02;
   const sc = sun.shadow.camera; sc.left = -60; sc.right = 60; sc.top = 60; sc.bottom = -60; sc.near = 10; sc.far = 900;
   scene.add(sun); scene.add(sun.target);
-  return { sky, sun, sunDir, mat, update(t, focus) { mat.uniforms.time.value = t; sky.position.copy(focus); sun.position.copy(focus).addScaledVector(sunDir, 400); sun.target.position.copy(focus); } };
+  // the shadow map covers a square that leads the car in the direction of view, moved in whole texels so that the edges
+  // of shadows stand still
+  const X = new THREE.Vector3(0, 1, 0).cross(sunDir).normalize(), Y = new THREE.Vector3().crossVectors(sunDir, X), c = new THREE.Vector3(), v = new THREE.Vector3();
+  return { sky, sun, sunDir, mat, update(t, focus, camera) {
+    sky.position.copy(camera.position); c.copy(focus); camera.getWorldDirection(v); v.y = 0; if (v.lengthSq() > 1e-4) c.addScaledVector(v.normalize(), 32);
+    const w = 120 / sun.shadow.mapSize.x, a = c.dot(X), b = c.dot(Y); c.addScaledVector(X, Math.round(a / w) * w - a).addScaledVector(Y, Math.round(b / w) * w - b);
+    sun.position.copy(c).addScaledVector(sunDir, 400); sun.target.position.copy(c); } };
 }
 
 // Large terrain grid; height near the track is pushed under the high-res verge ribbons.
@@ -77,7 +82,7 @@ export function buildGround(scene, track, Q) {
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.computeVertexNormals();
   const g = grass(); g.repeat.set(size / 9, size / 9);
-  const mat = new THREE.MeshLambertMaterial({ map: g, vertexColors: true });
+  const mat = grassMaterial(g);
   const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true;
   scene.add(mesh);
   return mesh;

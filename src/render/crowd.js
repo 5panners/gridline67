@@ -24,7 +24,7 @@ export class Crowd {
     this.uniforms = {
       atlas: { value: crowdAtlas() }, camPos: { value: new THREE.Vector3() }, time: { value: 0 },
       carPos: { value: new THREE.Vector3(1e6, 0, 0) }, car2: { value: new THREE.Vector3(1e6, 0, 0) },
-      fogColor: { value: new THREE.Color(0xaebfc9) }, fogDensity: { value: 0.00042 }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
+      fogColor: { value: scene.fog.color }, fogDensity: { value: scene.fog.density }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms, side: THREE.DoubleSide,
@@ -55,10 +55,12 @@ export class Crowd {
         void main(){
           vec4 t = texture2D(atlas, vUv);
           if (t.a < 0.5) discard;
-          vec3 col = pow(t.rgb, vec3(2.2)) * vShade * 1.05;
+          vec3 col = pow(t.rgb, vec3(2.2)) * vShade * 1.15; col = mix(vec3(dot(col, vec3(0.3, 0.6, 0.1))), col, 0.72) * 0.94 + 0.012;
           float f = 1.0 - exp(-fogDensity*fogDensity*vFog*vFog);
-          col = mix(col, pow(fogColor, vec3(2.2)), f);
-          gl_FragColor = vec4(pow(col, vec3(1.0/2.2)), 1.0);
+          col = mix(col, fogColor, f);
+          gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }`,
     });
     this.mesh = new THREE.Mesh(geo, mat); this.mesh.frustumCulled = false;
