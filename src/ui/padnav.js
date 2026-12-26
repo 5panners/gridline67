@@ -143,7 +143,7 @@ export function buildPadNav(input, screens) {
     if (!scr) { showHint(); return; }
     // the list may have been redrawn, or the control hidden: take the one now nearest the same place
     if (cur && (!cur.isConnected || !shown(cur) || !scr.el.contains(cur))) {
-      endEdit(); const l = items(); let m = null, md = 1e12; if (at) for (const e of l) { const q = place(e), d = Math.abs(q.x0 - at.x0) + Math.abs(q.y0 - at.y0); if (d < md) { md = d; m = e; } } cur = null; focus(m || l[0]);
+      endEdit(); const l = items(); let m = null, md = 1e12; if (at) for (const e of l) { const q = place(e), d = Math.abs(q.x0 - at.x0) + Math.abs(q.y0 - at.y0); if (d < md) { md = d; m = e; } } focus(m || l[0]);
     } else if (!cur) focus(items()[0]);
     if (woke && !scr.live && !hit(9)) { held = -1; showHint(); return; }   // the first press only shows where you are
     // directions, repeating while held
