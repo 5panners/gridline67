@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { canvas, tex } from './textures.js';
 
 // Haze colour (linear light): the same as the bottom of the painted sky, so far hills and trees melt into it
+/** Low quality: the surfaces without their second layer of detail */
+let lite = false; export const setLite = (v) => { lite = v; };
 export const HAZE = new THREE.Color().setRGB(0.52, 0.62, 0.72, THREE.LinearSRGBColorSpace);
 
 const C = THREE.ShaderChunk;
@@ -43,14 +45,19 @@ function patch(m, key, uniforms, pars, map, extra = {}) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp; uniform sampler2D uNoise; ${pars}`).replace('#include <map_fragment>', map);
     for (const k in extra) sh.fragmentShader = sh.fragmentShader.replace(k, extra[k]);
   };
-  m.customProgramCacheKey = () => key; return m;
+  const k = key + (lite ? '-lite' : ''); if (lite) m.defines = { ...m.defines, LITE: 1 }; m.customProgramCacheKey = () => k; return m;
 }
 
 /** Grass that never shows its tile: two scales of the blades, patches of clover and dry stalks, and wind-bleached tops */
 export function grassMaterial(map, { rough = 1 } = {}) {
   return patch(new THREE.MeshLambertMaterial({ map, vertexColors: true }), 'grass', { uRough: { value: rough } }, 'uniform float uRough;', `
     vec2 gp = vWp.xz; float gd = length(vWp - cameraPosition);
-    vec3 g1 = texture2D(map, vMapUv).rgb, g2 = texture2D(map, mat2(0.8, 0.6, -0.6, 0.8) * vMapUv * 0.21).rgb;
+    vec3 g1 = texture2D(map, vMapUv).rgb;
+    #ifdef LITE
+    vec3 g2 = g1;
+    #else
+    vec3 g2 = texture2D(map, mat2(0.8, 0.6, -0.6, 0.8) * vMapUv * 0.21).rgb;
+    #endif
     vec2 nA = texture2D(uNoise, gp / 310.0).rg, nB = texture2D(uNoise, gp / 37.0).rg;
     vec3 g = mix(g1, g2, clamp(0.25 + gd * 0.012, 0.25, 0.7));
     float dry = smoothstep(0.42, 0.85, nA.r * 0.55 + nB.r * 0.45), lush = smoothstep(0.5, 0.9, nA.g * 0.5 + nB.g * 0.5);
@@ -65,8 +72,11 @@ export function tarmacMaterial(map, half) {
   return patch(new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.9, metalness: 0 }), 'tarmac', { uHalf: { value: half }, uSky: { value: HAZE } }, 'uniform float uHalf; uniform vec3 uSky; float tmRough = 0.0;', `
     float rt = vMapUv.x * 7.5, rs = vMapUv.y * 7.5, rd = length(vWp - cameraPosition);
     vec3 a1 = texture2D(map, vMapUv).rgb;
-    vec3 a = a1; vec2 du = dFdx(vMapUv).yx * 2.7, dv = dFdy(vMapUv).yx * 2.7;
+    vec3 a = a1;
+    #ifndef LITE
+    vec2 du = dFdx(vMapUv).yx * 2.7, dv = dFdy(vMapUv).yx * 2.7;
     if (rd < 14.0) a = mix(a1 * textureGrad(map, vMapUv.yx * 2.7 + 0.31, du, dv).rgb / 0.072, a1, 0.35 + 0.65 * rd / 14.0);   // finer stones close to
+    #endif
     a = mix(a, vec3(0.071, 0.070, 0.067), clamp(rd * 0.006, 0.0, 0.45));
     vec2 n1 = texture2D(uNoise, vec2(rt / 16.0, rs / 85.0)).rg, n2 = texture2D(uNoise, vec2(rt / 5.0, rs / 9.0)).rg;
     a *= 0.80 + 0.40 * n1.r; a *= vec3(0.965, 0.99, 1.02); a = mix(a, a * 1.28, smoothstep(0.55, 0.8, n2.r) * 0.35);

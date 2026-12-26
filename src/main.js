@@ -4,6 +4,7 @@ import { Track } from './sim/track.js';
 import { World } from './sim/world.js';
 import { BOT_LEVELS, levelOf, botSettings, AdaptiveField } from './sim/levels.js';
 import { ERAS, RIVALS, CARS } from './data/eras.js';
+import { setLite } from './render/look.js';
 import { Tufts } from './render/tufts.js';
 import { buildSky, loadSky, buildGround, buildHorizon } from './render/environment.js';
 import { buildTrack } from './render/trackmesh.js';
@@ -29,7 +30,7 @@ const $ = (id) => document.getElementById(id);
 const QUALITY = {
   low: { pr: 1, shadow: 1024, groundSeg: 170, crowd: 0.45, trees: 450, carLots: 60, mirrors: false, antialias: false },
   med: { pr: 1.25, shadow: 2048, groundSeg: 210, crowd: 0.7, trees: 900, carLots: 100, mirrors: true, antialias: true, tufts: 26 },
-  high: { pr: 1.5, shadow: 4096, groundSeg: 260, crowd: 1, trees: 1500, carLots: 150, mirrors: true, antialias: true, tufts: 60 },
+  high: { pr: 1.5, shadow: 3072, groundSeg: 260, crowd: 1, trees: 1500, carLots: 150, mirrors: true, antialias: true, tufts: 60 },
 };
 const PREFS = 'gridline.prefs.v1';
 const loadPrefs = () => { try { return JSON.parse(localStorage.getItem(PREFS)) || {}; } catch { return {}; } };
@@ -182,7 +183,7 @@ async function buildWorld(Q) {
     if (o.geometry) o.geometry.dispose();
     for (const m of [].concat(o.material || [])) { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); }
   });
-  scene = new THREE.Scene();
+  scene = new THREE.Scene(); setLite(!Q.antialias);
   await progress(0.05, event.track.survey ? 'Surveying fourteen kilometres of road' : 'Surveying the airfield');
   if (!track || track.def !== event.track) track = new Track(event.track);
   await progress(0.12, 'Painting the sky'); await loadSky();
@@ -212,12 +213,21 @@ async function buildWorld(Q) {
   rig = new CameraRig(camera, track);
   if (Q.mirrors) {
     mirrorRT = new THREE.WebGLRenderTarget(256, 128);
+    // drawn with exactly the screen's shaders (three.js would otherwise build and swap to a second set for every material)
+    mirrorRT.isXRRenderTarget = true; mirrorRT.texture.colorSpace = THREE.SRGBColorSpace;
     mirrorRT.texture.repeat.set(-1, 1); mirrorRT.texture.offset.set(1, 0); // a mirror shows the world reversed
     mirrorCam = new THREE.PerspectiveCamera(30, 2, 0.5, 350);   // a 7 cm mirror shows nothing useful past ~350 m
   } else { mirrorRT = null; mirrorCam = null; }
   built = true; builtQuality = prefs.quality;
+  // scenery never moves: its matrices are worked out once
+  scene.updateMatrixWorld(true); scene.traverse((o) => { if (!o.isLight && !o.isCamera && !starter.root.getObjectById(o.id) && !(o.parent && o.parent.isLight) && o !== skyFx.sky && o.renderOrder !== -5 && o !== scene && o !== skyFx.sun.target) o.matrixAutoUpdate = false; });
   // compile shaders up front to avoid hitches on first view
   renderer.compile(scene, camera);
+}
+// the mirror's picture already has the screen's colours: show it as it is
+function finishedPicture(m) {
+  m.toneMapped = false; m.fog = false; m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'vec4 mp = texture2D(map, vMapUv); diffuseColor.rgb *= pow(mp.rgb, vec3(2.2)) * 0.92;'); };
+  m.customProgramCacheKey = () => 'mirror'; m.needsUpdate = true;
 }
 function resize() { if (!renderer) return; renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 
@@ -302,7 +312,7 @@ function startSession() {
     if (audio.ready) audio.addEngine(c, c === player);
   }
   cockpit = buildCockpit(player, playerVis);
-  if (mirrorRT) for (const m of playerVis.mirrors) { m.material.map = mirrorRT.texture; m.material.color.set(0xffffff); m.material.needsUpdate = true; }
+  if (mirrorRT) for (const m of playerVis.mirrors) { m.material.map = mirrorRT.texture; m.material.color.set(0xffffff); finishedPicture(m.material); }
   rig.setView(VIEWS.includes(prefs.view) ? prefs.view : 'cockpit');   // the last camera you used
   $('standings').classList.toggle('hidden', world.cars.length < 2);
   $('hud').classList.toggle('hidden', !hudOn);
@@ -547,6 +557,7 @@ function adaptResolution(fpsNow) {
   if (next !== prNow) { prNow = next; renderer.setPixelRatio(prNow); resize(); }
 }
 const photo = { freeze: false, cam: null }; // staging hook for stills (menu artwork)
+const BACKWARDS = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3();
 function loop(now) {
   requestAnimationFrame(loop);
@@ -653,7 +664,7 @@ function loop(now) {
   if (mirrorRT && !mirrorRT._off && cockpitView && (Math.floor(simTime * 60) & 1)) {
     const q = playerVis.root.quaternion;
     mirrorCam.position.set(0.3, 0.5, 0).applyQuaternion(q).add(playerVis.root.position);
-    mirrorCam.quaternion.copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2));
+    mirrorCam.quaternion.copy(q).multiply(BACKWARDS);
     mirrorCam.updateMatrixWorld();
     cockpit.group.visible = false; const hv = playerVis.helmet.visible; playerVis.helmet.visible = false;
     for (const m of playerVis.mirrors) m.visible = false;   // the glass must not draw into its own picture

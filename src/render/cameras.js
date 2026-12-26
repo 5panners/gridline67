@@ -3,17 +3,22 @@ import * as THREE from 'three';
 
 export const VIEWS = ['cockpit', 'hoop', 'chase', 'tv', 'heli'];
 
+/** scaffolds for the television cameras; no tree is planted in front of one */
+export function tvSpots(track) {
+  const out = [];
+  for (let s = 40; s < track.length; s += 230) {
+    const side = (Math.floor(s / 230) % 2) ? 1 : -1, t = side * (track.edge ? track.boundaryAt(s, side) + 0.6 : track.boundary + 4), p = track.pointAt(s, t, {});
+    out.push({ s, pos: new THREE.Vector3(p.x, p.y + (track.edge ? 4 : 6) + (s % 3), p.z) });
+  }
+  return out;
+}
+
 export class CameraRig {
   constructor(camera, track) {
     this.cam = camera; this.track = track; this.view = 'cockpit'; this.prev = new THREE.Vector3(); this.vel = new THREE.Vector3();
     this.chasePos = null; this.head = new THREE.Vector3(); this.headV = new THREE.Vector3(); this.t = 0;
     // TV camera positions: on scaffolds around the circuit
-    this.tvCams = [];
-    for (let s = 40; s < track.length; s += 230) {
-      const side = (Math.floor(s / 230) % 2) ? 1 : -1, t = side * (track.edge ? track.boundaryAt(s, side) + 0.6 : track.boundary + 4);
-      const p = track.pointAt(s, t, {});
-      this.tvCams.push({ s, pos: new THREE.Vector3(p.x, p.y + (track.edge ? 4 : 6) + (s % 3), p.z) });
-    }
+    this.tvCams = tvSpots(track);
     this.look = 0;
   }
   setView(v) { this.view = v; this.chasePos = null; }

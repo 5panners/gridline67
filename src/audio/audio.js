@@ -94,8 +94,9 @@ export class AudioSystem {
     this.master.disconnect(); this.master.connect(this.mix.master); this.mix.master.connect(comp);
     this.noiseBuf = this.makeNoise(4);
     try {
-      const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
-      await ctx.audioWorklet.addModule(url);
+      // some pages that embed the game refuse one kind of address but take the other
+      try { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }))); }
+      catch (e) { await ctx.audioWorklet.addModule('data:application/javascript;charset=utf-8,' + encodeURIComponent(WORKLET_SRC)); }
       this.worklet = true;
     } catch (e) { this.worklet = false; this.SynthClass = new Function(SYNTH_SRC + '; return EngineSynth;')(); }
     try { this.recBuf = await ctx.decodeAudioData(DFV_REC.buffer.slice(DFV_REC.byteOffset, DFV_REC.byteOffset + DFV_REC.byteLength)); }
@@ -117,9 +118,9 @@ export class AudioSystem {
       node = new AudioWorkletNode(ctx, 'engine-synth', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { cfg } });
       P = (k) => node.parameters.get(k);
     } else {
-      node = ctx.createScriptProcessor(1024, 0, 1);
+      node = ctx.createScriptProcessor(2048, 0, 1);
       synth = new this.SynthClass(ctx.sampleRate, cfg); const params = { rpm: 0, load: 0, gain: 0, interior: 0, misfire: 0, whine: 0, running: 1, starter: 0 };
-      node.onaudioprocess = (e) => synth.render(e.outputBuffer.getChannelData(0), e.outputBuffer.length, params);
+      node.onaudioprocess = (e) => { const o = e.outputBuffer.getChannelData(0); if (params.gain < 1e-3) o.fill(0); else synth.render(o, o.length, params); };   // silent engines cost nothing
       const fake = {}; for (const k in params) fake[k] = { set value(v) { params[k] = v; }, get value() { return params[k]; }, setTargetAtTime(v) { params[k] = v; } };
       P = (k) => fake[k];
     }
@@ -158,7 +159,7 @@ export class AudioSystem {
     const rx = -fwd.z, rz = fwd.x; // listener right (xz)
     let rivSum = 0, rivPan = 0, rivBest = 0, rivPitch = 700;
     // with a big field only the nearest rivals' engines are synthesised; the rest are parked (silent, no CPU)
-    const MAX_RIVALS = 8, near = new Set();
+    const MAX_RIVALS = this.worklet ? 8 : 6, near = this._near || (this._near = new Set()); near.clear();
     if (this.voices.size > MAX_RIVALS + 1) {
       const r = [...this.voices.values()].filter(v => !v.isPlayer).map(v => [v, (v.car.pos.x - cam.position.x) ** 2 + (v.car.pos.z - cam.position.z) ** 2]);
       r.sort((a, b) => a[1] - b[1]); for (let i = 0; i < MAX_RIVALS && i < r.length; i++) near.add(r[i][0]);
@@ -166,6 +167,12 @@ export class AudioSystem {
     for (const v of this.voices.values()) {
       const parked = !v.isPlayer && near.size > 0 && !near.has(v);
       const c = v.car;
+      if (parked) {   // out of earshot: fade out once, unplug, and leave alone until it comes near again
+        if (!v.parked) { v.parked = now; v.g.gain.cancelScheduledValues(now); v.g.gain.setTargetAtTime(0, now, 0.04); }
+        else if (v.parked > 0 && now - v.parked > 0.3) { v.parked = -1; v.g.disconnect(); v.P('gain').cancelScheduledValues(now); v.P('gain').setValueAtTime(0, now); }
+        continue;
+      }
+      if (v.parked) { if (v.parked < 0) v.g.connect(this.mix.rivals); v.parked = 0; }
       const inCockpit = v.isPlayer && view === 'cockpit';
       let dist = 0, pan = 0, dop = 1, lpf = 15000, gain = 1;
       if (!inCockpit) {
@@ -199,7 +206,9 @@ export class AudioSystem {
       P('starter').setTargetAtTime(c.ctrl.starter && !c.engine.running ? 1 : 0, now, 0.01);
       const gbIn = Math.abs((c.wheels[2].omega + c.wheels[3].omega) / 2 * c.gearRatio(c.gear || 1)) / (2 * Math.PI) * 23 * v.doppler;
       P('whine').setTargetAtTime(c.gear > 1 ? gbIn : 0, now, 0.03);
-      if (parked) { P('gain').cancelScheduledValues(now); P('gain').setValueAtTime(0, now); } else P('gain').setTargetAtTime(1, now, 0.1);
+      // a rival's recording drowns its synthesised layer once the revs are up: don't compute what can't be heard
+      const quiet = !v.isPlayer && v.quiet; if (quiet !== v.wasQuiet) { P('gain').cancelScheduledValues(now); if (quiet) P('gain').setValueAtTime(0, now + 0.25); v.wasQuiet = quiet; }
+      if (!quiet) P('gain').setTargetAtTime(1, now, 0.1);
       if (v.rec) {
         // real-recording layer: pitch follows rpm; fades in over 1,500 rpm above sampleLo; quieter on overrun
         const T = this.tuneFor(c.def), on = c.engine.running || (v.isPlayer && this.demo);
@@ -207,7 +216,8 @@ export class AudioSystem {
         // the recording carries the sound on and off throttle; the synth only fills idle and the starter
         const recAmt = on ? m * (0.55 + 0.45 * load) : 0;
         v.recG.gain.setTargetAtTime(recAmt * 0.95 * (T.sampleLevel ?? 1) * (inCockpit ? 0.85 : 1), now, 0.05);
-        v.synG.gain.setTargetAtTime(1 - m * (0.88 + 0.12 * load), now, 0.05);
+        v.quiet = on && m > (v.quiet ? 0.93 : 0.98);
+        v.synG.gain.setTargetAtTime(v.quiet && !v.isPlayer ? 0 : 1 - m * (0.88 + 0.12 * load), now, 0.05);
         v.rec.lpf.frequency.setTargetAtTime(1400 + 9000 * load * load, now, 0.06);
         const rate = Math.max(0.25, rpm / (T.sampleRpm || 6250)), sm = T.sampleSmooth ?? 0;
         v.rec.playbackRate.setTargetAtTime(rate, now, sh);

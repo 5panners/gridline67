@@ -73,7 +73,7 @@ export function buildTrack(scene, track, Q) {
       const n = 0.9 + 0.2 * Math.sin(s * 0.05 + t) * Math.sin(s * 0.011);
       return [r * n, gg * n, b * n];
     }, [1 / 9, 1 / 9]);
-    const m = new THREE.Mesh(geo, turf);
+    const m = new THREE.Mesh(geo, turf); m.renderOrder = 1;
     m.receiveShadow = true; scene.add(m);
   }
 

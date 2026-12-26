@@ -8,6 +8,7 @@ import { asphalt, grass, concrete, brick, canvas, tex, rand, textBoard, scoreboa
 import { makeBoards, makeSigns } from './trackmesh.js';
 import { Batch, placeAt, box } from './structures.js';
 import { drawCars, drawCamps, layBales, drawFlags } from './props.js';
+import { tvSpots } from './cameras.js';
 import { makeForest } from './trees.js';
 
 const smooth = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
@@ -70,6 +71,7 @@ function buildRoad(scene, track, range) {
       c[0] = v; c[1] = v * 0.995; c[2] = v * 0.985;
     }, 1 / 7.5);
     const m = new THREE.Mesh(g, mRoad); m.receiveShadow = true; scene.add(m); range.add(m, mid.x, mid.z, PIECE / 2, 2600);
+    const pair = [];
     for (const side of [-1, 1]) {
       const n = OFF.length, reach = (s) => track.reachAt(s, side), wide = (s) => reach(s) > 76;
       const col = (c) => side > 0 ? c : n - 1 - c;
@@ -82,8 +84,9 @@ function buildRoad(scene, track, range) {
         c[0] += (0.98 - c[0]) * e; c[1] += (0.86 - c[1]) * e; c[2] += (0.68 - c[2]) * e;                   // gravelly edge
         const k = track.k[track.idx(s)]; if (k * side > 0.003 && a < 1.6) { c[0] *= 1.08; c[1] *= 0.86; c[2] *= 0.72; }   // worn insides of bends
       }, 1 / 7);
-      const v = new THREE.Mesh(gv, mVerge); v.receiveShadow = true; scene.add(v); range.add(v, mid.x, mid.z, PIECE / 2 + 80, 2400);
+      pair.push(gv);
     }
+    const v = new THREE.Mesh(mergeGeometries(pair), mVerge); v.receiveShadow = true; v.renderOrder = 1; scene.add(v); range.add(v, mid.x, mid.z, PIECE / 2 + 80, 2400);
   });
   // paint: a worn broken centre line (it is a main road the rest of the year), start line and grid
   const geos = [], white = (s, t, x, z, c) => { const w = 0.62 + 0.3 * hash(Math.floor(s)); c[0] = c[1] = w; c[2] = w * 0.96; }, L = track.length, lift = (h) => (s, t, x, z) => H(s, t, x, z) + h;
@@ -115,7 +118,7 @@ function canopy() {
 // ------------------------------------------------------------------ the valley: hills from the elevation model
 function buildLand(scene, track) {
   const T = track.ter, X1 = T.x0 + (T.nx - 1) * T.cell, Z1 = T.z0 + (T.nz - 1) * T.cell, CH = 500, mat = grassMaterial(grass()), loc = {}, c3 = [0, 0, 0], mats = [mat, new THREE.MeshLambertMaterial({ map: canopy(), vertexColors: true })];
-  mat.map.repeat.set(1, 1);
+  mat.map.repeat.set(1, 1); const big = new Map();   // drawn in 1 km squares
   for (let cx = T.x0; cx < X1 - 1; cx += CH) for (let cz = T.z0; cz < Z1 - 1; cz += CH) {
     const l = track.locate(cx + CH / 2, cz + CH / 2, -1, {}), dc = Math.hypot(track.x[l.idx] - cx - CH / 2, track.z[l.idx] - cz - CH / 2);
     const step = dc < 480 ? 20 : dc < 1200 ? 33.3333 : 50, n = Math.round(Math.min(CH, X1 - cx) / step), nz = Math.round(Math.min(CH, Z1 - cz) / step);
@@ -134,8 +137,12 @@ function buildLand(scene, track) {
       P.push(x, y, z); U.push(x / 7, z / 7); C.push(c3[0], c3[1], c3[2]); top.push(isTop);
     }
     for (let j = 0; j < nz + 2; j++) for (let i = 0; i < n + 2; i++) { const a = j * w + i; (top[a] + top[a + 1] + top[a + w] + top[a + w + 1] ? IW : I).push(a, a + w, a + 1, a + 1, a + w, a + w + 1); }
+    const key = `${Math.floor((cx - T.x0) / 1000)},${Math.floor((cz - T.z0) / 1000)}`, B = big.get(key) || { P: [], U: [], C: [], I: [], IW: [], near: false }, base = B.P.length / 3; big.set(key, B);
+    for (const v of P) B.P.push(v); for (const v of U) B.U.push(v); for (const v of C) B.C.push(v); for (const v of I) B.I.push(v + base); for (const v of IW) B.IW.push(v + base); if (dc < 480) B.near = true;
+  }
+  for (const { P, U, C, I, IW, near } of big.values()) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I.concat(IW)); if (I.length) g.addGroup(0, I.length, 0); if (IW.length) g.addGroup(I.length, IW.length, 1); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, mats); m.receiveShadow = dc < 480; scene.add(m);
+    const m = new THREE.Mesh(g, mats); m.receiveShadow = near; m.renderOrder = 1; scene.add(m);
   }
   // hazy ridges beyond the edge of the data
   const W = 2048, H = 256, c = canvas(W, H), x = c.getContext('2d');
@@ -344,7 +351,8 @@ export function buildArdennes(scene, track, crowd, Q) {
   const tm = makeBoards(scene, track, { pa: [], crowdBank: [] });
   const st = buildVenue(scene, track, crowd, tm, Q, range); tm.finishBoards();
   buildHouses(scene, track, range); buildRoadside(scene, track, range);
-  const keep = (x, z) => { for (const [a, b, r] of st.occupied) if ((x - a) ** 2 + (z - b) ** 2 < r * r) return false; for (const h of track.houses) if ((x - h.x) ** 2 + (z - h.z) ** 2 < 81) return false; return true; };
+  const tv = tvSpots(track);
+  const keep = (x, z) => { for (const c of tv) if ((x - c.pos.x) ** 2 + (z - c.pos.z) ** 2 < 225) return false; for (const [a, b, r] of st.occupied) if ((x - a) ** 2 + (z - b) ** 2 < r * r) return false; for (const h of track.houses) if ((x - h.x) ** 2 + (z - h.z) ** 2 < 81) return false; return true; };
   const trees = buildTrees(scene, track, Q, range, keep), bales = layBales(scene, track), flags = drawFlags(scene, track, st.flagSpots);
   return { structures: st, props: { bales, trees, update(t, cam) { flags(t); if (cam) { range.update(cam); ring.position.set(cam.x, 372, cam.z); } } } };
 }

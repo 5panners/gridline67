@@ -188,7 +188,7 @@ export class Track {
   reachAt(s, side) { return this.reach ? this.reach[side > 0 ? 1 : 0][this.idx(s)] : this.boundary + 11; }
 
   corner(name) { return this.corners.find(c => c.name === name); }
-  wrapS(s) { const L = this.length; return ((s % L) + L) % L; }
+  wrapS(s) { const L = this.length; if (s >= 0 && s < L) return s; return ((s % L) + L) % L; }
   idx(s) { return Math.floor(this.wrapS(s) / this.ds) % this.n; }
 
   // Centreline frame at arc length s (linear interpolation)
@@ -302,8 +302,7 @@ export class Track {
       if (da < bd) { best = a; bd = da; } else if (db < bd) { best = b; bd = db; } else break;
     }
     // project onto local tangent
-    const h = this.hd[best];
-    const tx = Math.cos(h), tz = Math.sin(h);
+    const tx = this.rz[best], tz = -this.rx[best];   // the tangent: cos and sin of the heading
     const dx = px - this.x[best], dz = pz - this.z[best];
     const along = dx * tx + dz * tz;
     out.idx = best;
@@ -393,7 +392,7 @@ export class Track {
     const e = 0.25;
     const h0 = this.heightAtST(s, t, px, pz);
     const ht = this.heightAtST(s, t + e, px + this.rx[out.idx] * e, pz + this.rz[out.idx] * e);
-    const tx = Math.cos(this.hd[out.idx]), tz = Math.sin(this.hd[out.idx]);
+    const tx = this.rz[out.idx], tz = -this.rx[out.idx];
     const hs = this.heightAtST(s + e, t, px + tx * e, pz + tz * e);
     const dYds = (hs - h0) / e, dYdt = (ht - h0) / e;
     // tangent vectors: Ts = (tx, dYds, tz), Tt = (rx, dYdt, rz); normal = Tt x Ts (points up)

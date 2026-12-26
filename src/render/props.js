@@ -114,19 +114,23 @@ export function drawCars(scene, track, cars) {
   const wheels = mergeGeometries([-1.35, 1.35].map(x => { const g = new THREE.BoxGeometry(0.62, 0.6, 1.66); g.translate(x, 0.3, 0); return g.toNonIndexed(); }));
   const glass = (() => { const g = new THREE.BoxGeometry(2.15, 0.42, 1.48); g.translate(-0.2, 1.3, 0); return g; })();
   const paints = [0xe8e0c8, 0x8a1c1c, 0x1f3b6b, 0x2d4f34, 0x111111, 0xd9d4c4, 0x6b7f8c, 0xb8862b, 0x7a2f3a, 0x9cb0a8, 0xf2efe6, 0x3c5a7a];
-  const placeCars = (geo, mat, colFn, shadow = true) => {
-    const m = new THREE.InstancedMesh(geo, mat, cars.length);
-    cars.forEach(([x, z, a], i) => { _o.position.set(x, track.terrain(x, z), z); _o.rotation.set(0, a, 0); _o.scale.set(1, 1, 1); _o.updateMatrix(); m.setMatrixAt(i, _o.matrix); if (colFn) m.setColorAt(i, colFn()); });
-    m.castShadow = shadow; m.receiveShadow = shadow; scene.add(m);
-  };
-  if (cars.length) {
-    placeCars(carBody, new THREE.MeshLambertMaterial({ color: 0xffffff }), () => new THREE.Color(paints[Math.floor(rand() * paints.length)]));
-    placeCars(wheels, new THREE.MeshLambertMaterial({ color: 0x151515 }), null, false);
-    placeCars(glass, new THREE.MeshStandardMaterial({ color: 0x223038, roughness: 0.15, metalness: 0.6 }), null, false);
+  if (!cars.length) return;
+  // one shape per car: painted body, black tyres, dark glass
+  const tint = (g, r, gg, b) => { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) { c[i * 3] = r; c[i * 3 + 1] = gg; c[i * 3 + 2] = b; } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
+  scatter(scene, mergeGeometries([tint(carBody, 1, 1, 1), tint(wheels, 0.008, 0.008, 0.008), tint(glass, 0.035, 0.055, 0.07)]), new THREE.MeshLambertMaterial({ vertexColors: true }), cars,
+    (o, [x, z, a]) => { o.position.set(x, track.terrain(x, z), z); o.rotation.set(0, a, 0); }, () => new THREE.Color(paints[Math.floor(rand() * paints.length)]));
+}
+
+// Many copies of one shape, in groups by 300 m square of ground so that those out of view are not drawn
+export function scatter(scene, geo, mat, list, place, colFn, { shadow = true, cell = 300 } = {}) {
+  const cells = new Map(); for (const it of list) { const k = `${Math.floor(it[0] / cell)},${Math.floor(it[1] / cell)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
+  for (const l of cells.values()) {
+    const m = new THREE.InstancedMesh(geo, mat, l.length);
+    l.forEach((it, i) => { _o.scale.set(1, 1, 1); place(_o, it); _o.updateMatrix(); m.setMatrixAt(i, _o.matrix); if (colFn) m.setColorAt(i, colFn()); });
+    m.castShadow = m.receiveShadow = shadow; m.computeBoundingSphere(); scene.add(m);
   }
 }
 
-// caravans (kind 0) and ridge tents (kind 1): [[x, z, kind], ...]
 export function drawCamps(scene, track, vanPts) {
   const van = (() => { const g = new THREE.BoxGeometry(4.5, 2.1, 2.1, 2, 2, 2); g.translate(0, 1.35, 0); return g; })();
   const tent = (() => { const g = new THREE.CylinderGeometry(0.01, 1.6, 2.4, 3, 1); g.rotateZ(Math.PI / 2); g.rotateX(Math.PI / 6); g.scale(1, 0.9, 1); g.translate(0, 0.8, 0); return g; })();

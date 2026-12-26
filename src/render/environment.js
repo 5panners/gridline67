@@ -36,7 +36,8 @@ export function buildSky(scene, def) {
         #include <colorspace_fragment>
       }`,
   });
-  const sky = new THREE.Mesh(geo, mat); sky.renderOrder = -10; sky.frustumCulled = false;
+  const sky = new THREE.Mesh(geo, mat); sky.renderOrder = 2;   // last of the solid things: only where nothing covers it
+  sky.frustumCulled = false;
   scene.add(sky);
   scene.fog = new THREE.FogExp2(HAZE, def.scenery === 'ardennes' ? 0.00032 : 0.00042);
   const hemi = new THREE.HemisphereLight(0xc6d8ee, 0x6b7050, def.scenery === 'ardennes' ? 1.25 : 1.0); scene.add(hemi);
@@ -83,7 +84,7 @@ export function buildGround(scene, track, Q) {
   geo.computeVertexNormals();
   const g = grass(); g.repeat.set(size / 9, size / 9);
   const mat = grassMaterial(g);
-  const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true;
+  const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; mesh.renderOrder = 1;
   scene.add(mesh);
   return mesh;
 }

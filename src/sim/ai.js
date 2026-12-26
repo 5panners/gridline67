@@ -351,7 +351,7 @@ export class AIDriver {
       if (this.passCar) vt *= 1.025;       // committed: brakes a touch later
     }
     // off the ideal line on a narrow road, that line's cornering speed is too much
-    if (tr.edge && v > 25 && this.gridT == null) { const e = Math.abs(car.t - tr.lineOffset(s)) - 0.9; if (e > 0) vt *= 1 - 0.035 * Math.min(2.5, e) * clamp((Math.abs(tr.lineK(s + v * 0.6)) + Math.abs(tr.lineK(s))) * 180 - 0.3, 0, 1); }
+    if (tr.edge && v > 25) { const e = Math.abs(car.t - tr.lineOffset(s)) - 0.9; if (e > 0) vt *= 1 - 0.035 * Math.min(2.5, e) * clamp((Math.abs(tr.lineK(s + v * 0.6)) + Math.abs(tr.lineK(s))) * 180 - 0.3, 0, 1); }
     if (this.followSpeed !== null) vt = Math.min(vt, this.followSpeed);
     if (world && world.raceState === 'grid') vt = 0;
     const err = vt - v;

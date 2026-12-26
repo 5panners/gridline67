@@ -284,7 +284,7 @@ export class Starter {
 
   update(dt, cars, camPos, close) {
     dt = Math.min(dt, 0.05); this.t += dt; this.time += dt;
-    const near = close || !camPos || camPos.distanceToSquared(this.root.position) < 180 * 180;
+    const near = close || !camPos || camPos.distanceToSquared(this.root.position) < 100 * 100;
     if (!near && this.cloth.ready) return;   // nobody can see him: skip the work
     const st = this.state, P = this.pose(st, this.t);
     const k = st === 'drop' ? (this.t < 1.3 ? 260 : 60) : st === 'chequer' ? 220 : st === 'raised' ? 70 : 40;   // quick, decisive moves are stiffer

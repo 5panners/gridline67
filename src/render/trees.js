@@ -22,23 +22,17 @@ const PAD = 32, CELL = A.tile + PAD * 2, AW = A.cols * CELL, AH = A.rows * CELL;
 // so it fades out without needing sorted transparency; without multisampling, a plain cut-out.
 const FEATHER = 2;   // box-blur radius in pixels, applied twice (about a 3 px soft edge; 1 px is ~12 cm of a 30 m oak)
 function blur(src, dst, w, h, r, ch) {
-  // separable box blur of `ch` interleaved float channels
-  const tmp = new Float32Array(src.length), n = 2 * r + 1;
+  // separable box blur of `ch` interleaved float channels; both passes walk memory in order (several times faster than by columns)
+  const W = w * ch, tmp = new Float32Array(src.length), n = 1 / (2 * r + 1), acc = new Float64Array(W);
   for (let y = 0; y < h; y++) for (let c = 0; c < ch; c++) {
-    let acc = 0; const row = y * w;
-    for (let x = -r; x <= r; x++) acc += src[(row + Math.min(w - 1, Math.max(0, x))) * ch + c];
-    for (let x = 0; x < w; x++) {
-      tmp[(row + x) * ch + c] = acc / n;
-      acc += src[(row + Math.min(w - 1, x + r + 1)) * ch + c] - src[(row + Math.max(0, x - r)) * ch + c];
-    }
+    let a = 0; const row = y * W + c, last = (w - 1) * ch;
+    for (let x = -r; x <= r; x++) a += src[row + Math.min(w - 1, Math.max(0, x)) * ch];
+    for (let x = 0; x <= last; x += ch) { tmp[row + x] = a * n; a += src[row + Math.min(last, x + (r + 1) * ch)] - src[row + Math.max(0, x - r * ch)]; }
   }
-  for (let x = 0; x < w; x++) for (let c = 0; c < ch; c++) {
-    let acc = 0;
-    for (let y = -r; y <= r; y++) acc += tmp[(Math.min(h - 1, Math.max(0, y)) * w + x) * ch + c];
-    for (let y = 0; y < h; y++) {
-      dst[(y * w + x) * ch + c] = acc / n;
-      acc += tmp[(Math.min(h - 1, y + r + 1) * w + x) * ch + c] - tmp[(Math.max(0, y - r) * w + x) * ch + c];
-    }
+  for (let y = -r; y <= r; y++) { const o = Math.min(h - 1, Math.max(0, y)) * W; for (let x = 0; x < W; x++) acc[x] += tmp[o + x]; }
+  for (let y = 0; y < h; y++) {
+    const o = y * W, p = Math.min(h - 1, y + r + 1) * W, q = Math.max(0, y - r) * W;
+    for (let x = 0; x < W; x++) { dst[o + x] = acc[x] * n; acc[x] += tmp[p + x] - tmp[q + x]; }
   }
 }
 function feather(g, w, h) {

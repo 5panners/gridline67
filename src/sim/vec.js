@@ -81,13 +81,21 @@ export function interp(table, x) {
 // Deterministic value noise (1D/2D) for surfaces & terrain
 export function hash1(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
 export function hash2(x, y) { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); }
+// The lattice values are asked for thousands of times a frame by the tyres, nearly always the same few: remember them
+const N2 = 1 << 14, kx = new Int32Array(N2).fill(0x7fffffff), ky = new Int32Array(N2), kv = new Float64Array(N2);
+function lat2(i, j) {
+  const h = (i * 73 + j * 1997) & (N2 - 1); if (kx[h] === i && ky[h] === j) return kv[h];
+  kx[h] = i; ky[h] = j; return kv[h] = hash2(i, j);
+}
+const N1 = 1 << 12, k1 = new Int32Array(N1).fill(0x7fffffff), v1 = new Float64Array(N1);
+function lat1(i) { const h = i & (N1 - 1); if (k1[h] === i) return v1[h]; k1[h] = i; return v1[h] = hash1(i); }
 export function noise1(x) {
   const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f);
-  return lerp(hash1(i), hash1(i + 1), u) * 2 - 1;
+  return lerp(lat1(i), lat1(i + 1), u) * 2 - 1;
 }
 export function noise2(x, y) {
   const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
   const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
-  const a = hash2(ix, iy), b = hash2(ix + 1, iy), c = hash2(ix, iy + 1), d = hash2(ix + 1, iy + 1);
+  const a = lat2(ix, iy), b = lat2(ix + 1, iy), c = lat2(ix, iy + 1), d = lat2(ix + 1, iy + 1);
   return (lerp(lerp(a, b, ux), lerp(c, d, ux), uy)) * 2 - 1;
 }
