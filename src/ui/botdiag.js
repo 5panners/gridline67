@@ -61,7 +61,7 @@ export function buildBotDiag({ setWatch, message }) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const panel = document.createElement('div'); panel.id = 'bdPanel'; panel.className = 'hidden';
   panel.innerHTML = `<header><h2>Bot diagnostics</h2>
-    <div class="row"><button id="bdPrev">◀ [</button><select id="bdSel"></select><button id="bdNext">] ▶</button></div>
+    <div class="row"><button id="bdPrev">◀\uFE0E [</button><select id="bdSel"></select><button id="bdNext">] ▶\uFE0E</button></div>
     <div class="row"><label><input type="checkbox" id="bdFollow" checked>Camera follows bot</label><label><input type="checkbox" id="bdAll">Apply to all bots</label></div>
     <div class="row"><label><input type="checkbox" id="bdLearn" checked>Learning (backs off where it slid)</label></div>
     <div class="row"><label><input type="checkbox" id="bdStop">Stopping-distance check (brakes for slower cars ahead)</label></div></header>

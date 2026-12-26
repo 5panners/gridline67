@@ -102,8 +102,8 @@ export function buildPadNav(input, screens) {
 
   const HINTS = {
     list: [['A', 'Choose'], ['B', 'Cancel']], edit: [['D-pad', 'Change'], ['A', 'Done']],
-    range: [['◀ ▶', 'Adjust'], ['Y', 'Reset'], ['B', 'Close']], setup: [['◀ ▶', 'Adjust'], ['A', 'Beyond the slider'], ['Y', 'Reset'], ['B', 'Close']],
-    head: [['◀ ▶', 'Section'], ['A', 'Fold'], ['B', 'Close']],
+    range: [['◀\uFE0E ▶\uFE0E', 'Adjust'], ['Y', 'Reset'], ['B', 'Close']], setup: [['◀\uFE0E ▶\uFE0E', 'Adjust'], ['A', 'Beyond the slider'], ['Y', 'Reset'], ['B', 'Close']],
+    head: [['◀\uFE0E ▶\uFE0E', 'Section'], ['A', 'Fold'], ['B', 'Close']],
   };
   function showHint() {
     let k = '', h = null;

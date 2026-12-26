@@ -407,7 +407,7 @@ function recoverPlayer() {
 const boardEl = $('board'), standEl = $('standRows');
 let hudAcc = 0, tcK = 1, autoShiftT = 0, lastAutoDir = 0, flipT = 0;
 // HUD writes only when the text changes: each DOM write costs a style and layout pass
-const hudCache = {};
+const hudCache = {}, phone = matchMedia('(max-width:700px),(max-height:480px)');   // a phone's HUD shows less, smaller (index.html)
 function setText(id, v) { v = String(v); if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
 function updateHUD(dt) {
   hudAcc += dt;
@@ -428,7 +428,7 @@ function updateHUD(dt) {
     else setText('msg', '');
   }
   if (hudAcc < 0.1) return; hudAcc = 0;
-  setText('help', padNav.active ? 'Y camera · right stick look · D-pad ▲ watch other cars · ◀ mirrors · ▶ HUD · View recover · Menu pause, sound, car setup' : 'C camera · V watch other cars · B mirrors · R recover · N sound · G car setup · J bot diagnostics · Esc pause');
+  setText('help', padNav.active ? 'Y camera · right stick look · D-pad ▲\uFE0E watch other cars · ◀\uFE0E mirrors · ▶\uFE0E HUD · View recover · Menu pause, sound, car setup' : 'C camera · V watch other cars · B mirrors · R recover · N sound · G car setup · J bot diagnostics · Esc pause');
   const wh = c.wheels; const tyreEls = $('tyres').children;
   const order = [0, 1, 2, 3];
   for (let i = 0; i < 4; i++) {
@@ -452,9 +452,9 @@ function updateHUD(dt) {
     const ref = T.bestTrace[Math.floor(c.s / 20)];
     if (ref != null) { const d = cur - ref; lines.push(`<div class="ln"><span>Δ BEST</span><span class="delta ${d < 0 ? 'neg' : 'pos'}">${fmtD(d)}</span></div>`); }
   }
-  if (watch) lines.push(`<div class="ln"><span>WATCHING</span><span style="color:var(--gold)">${watch.name}</span></div>`);
-  lines.push(`<div class="ln"><span>FUEL</span><span>${(c.fuelL / 4.546).toFixed(1)} gal</span></div>`);
-  lines.push(`<div class="ln"><span>FPS</span><span style="color:${fps >= 55 ? '#8fd18b' : fps >= 30 ? '#e3b23c' : '#e2574c'}">${Math.round(fps)}${prNow < prMax ? `<span style="opacity:.6;font-size:.8em"> · res ${Math.round(prNow / prMax * 100)}%</span>` : ''}</span></div>`);
+  if (watch && !phone.matches) lines.push(`<div class="ln"><span>WATCHING</span><span style="color:var(--gold)">${watch.name}</span></div>`);
+  if (!phone.matches) lines.push(`<div class="ln"><span>FUEL</span><span>${(c.fuelL / 4.546).toFixed(1)} gal</span></div>`);
+  lines.push(`<div class="ln"><span>FPS</span><span style="color:${fps >= 55 ? '#8fd18b' : fps >= 30 ? '#e3b23c' : '#e2574c'}">${Math.round(fps)}${prNow < prMax && !phone.matches ? `<span style="opacity:.6;font-size:.8em"> · res ${Math.round(prNow / prMax * 100)}%</span>` : ''}</span></div>`);
   { const bd = c.mech.body ?? 1; if (bd < 0.98) lines.push(`<div class="ln"><span>BODY</span><span style="color:${bd > 0.7 ? '#e3b23c' : '#ff8a7a'}">${(bd * 100).toFixed(0)}%</span></div>`); }
   { let wr = 0; for (const w of c.wheels) wr += w.st.wear / 4; if (wr > 0.05) lines.push(`<div class="ln"><span>TREAD</span><span>${((1 - wr) * 100).toFixed(0)}%</span></div>`); }
   if (c.mech.engineHealth < 0.98) lines.push(`<div class="ln"><span>ENGINE</span><span style="color:#ff8a7a">${(c.mech.engineHealth * 100).toFixed(0)}%</span></div>`);
@@ -463,7 +463,8 @@ function updateHUD(dt) {
     const st = world.standings();
     // every car; one that has just dropped out blinks for a few seconds, then shows OUT for the rest of the race
     const row = (x, i) => `<div class="${x === c ? 'me' : ''}${x.mech.failed ? ' out' : ''}${x.mech.failed && simTime - (x.outAt ?? -99) < 5 ? ' blink' : ''}"><span>${i + 1}. ${x.name}${x.timing.best && !race ? ' · ' + fmt(x.timing.best) : ''}</span>${x.mech.failed ? '<i class="oc">OUT</i>' : healthBar(x)}</div>`;
-    const sh = st.map(row).join('');
+    // a phone has room for the cars either side of the one being followed
+    const k = st.indexOf(watch || c), a = phone.matches ? Math.max(0, Math.min(k - 1, st.length - 3)) : 0, sh = st.map(row).slice(a, phone.matches ? a + 3 : undefined).join('');
     if (hudCache.stand !== sh) { hudCache.stand = sh; standEl.innerHTML = sh; }
   }
 }
