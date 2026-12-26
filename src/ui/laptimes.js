@@ -65,6 +65,7 @@ export function buildLapTimes({ track: first, cars }) {
   const tags = (e) => (e.f || []).map(f => `<span class="tag">${f === 'start' ? 'standing start' : f === 'rec' ? 'recovered' : f}</span>`).join('');
   const sess = (e) => (e.m === 'race' ? 'Race' : 'Practice');
   function render() {
+    calm();
     q('.tabs').innerHTML = Object.entries(cars).map(([id, d]) => `<button data-id="${id}" class="${id === carId ? 'on' : ''}">${d.name || id} <span style="opacity:.6">(${list(id).length})</span></button>`).join('');
     q('.tabs').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { carId = b.dataset.id; render(); }));
     const L = list(carId), pb = best(carId), ok = L.filter(counts);
@@ -83,8 +84,11 @@ export function buildLapTimes({ track: first, cars }) {
   }
   q('.close').addEventListener('click', () => api.close());
   box.addEventListener('click', (e) => { if (e.target === box) api.close(); });
+  let sure = 0;
+  const calm = () => { clearTimeout(sure); sure = 0; const b = q('.clear'); b.textContent = "Clear this car's times"; b.style.background = b.style.color = ''; };
   q('.clear').addEventListener('click', () => {
-    if (!confirm(`Delete all ${list(carId).length} saved lap times for the ${(cars[carId] && cars[carId].name) || carId}? This cannot be undone.`)) return;
+    const b = q('.clear');   // asked on the button itself: a browser's own dialog can't be answered with a controller
+    if (!sure) { sure = setTimeout(calm, 4000); b.textContent = `Delete all ${list(carId).length}? Press again`; b.style.background = 'var(--red)'; b.style.color = '#fff'; return; }
     delete store[key(track.id, carId)]; save(); render();
   });
   window.addEventListener('keydown', (e) => { if (!box.classList.contains('hidden') && e.code === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); api.close(); } }, true);

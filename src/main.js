@@ -25,6 +25,7 @@ import { buildLapTimes } from './ui/laptimes.js';
 import { buildSetup, setupDef } from './ui/setup.js';
 import { buildArdennes } from './render/ardennes.js';
 import { gridPan } from './render/gridpan.js';
+import { buildPadNav } from './ui/padnav.js';
 
 const $ = (id) => document.getElementById(id);
 const QUALITY = {
@@ -131,11 +132,15 @@ function buildMenu() {
   $('adaptReset').addEventListener('click', () => { if (prefs.adapt) delete prefs.adapt[adaptKey()]; savePrefs(prefs); showLevel(); });
   prefs.level = levelOf(prefs.level).id; showLevel();
   $('wheelRange').addEventListener('change', () => { input.map.steerRange = parseFloat($('wheelRange').value); input.save(); });
+  $('padDefaults').addEventListener('click', () => { input.defaults(); $('wheelRange').value = '1'; $('learnMsg').textContent = 'Controls are back to the defaults.'; });
   $('start').addEventListener('click', startClicked);
   $('resume').addEventListener('click', () => setPaused(false));
   $('pauseTuner').addEventListener('click', () => { setPaused(false); tuner.open('engine'); });
   $('pauseMix').addEventListener('click', () => { setPaused(false); tuner.open('mix'); });
   $('pauseSetup').addEventListener('click', () => { setPaused(false); setup.open(); });
+  $('pauseDiag').addEventListener('click', () => { setPaused(false); botDiag.on ? botDiag.close() : botDiag.toggle(); });
+  $('pauseMute').addEventListener('click', () => { audio.setMuted(!audio.muted); pauseLabels(); });
+  $('pauseUnits').addEventListener('click', () => { flipUnits(); pauseLabels(); });
   $('restart').addEventListener('click', () => { setPaused(false); startSession(); });
   $('lapsBtn').addEventListener('click', () => lapTimes.show(prefs.car));
   $('pauseLaps').addEventListener('click', () => lapTimes.show(player && player.def.id));
@@ -321,6 +326,7 @@ function startSession() {
   $('introCap').classList.toggle('hidden', !intro);
   if (intro) $('hud').classList.add('hidden'); else message(event.name + ' · Practice', 3);
   if (audio.ready) audio.announce();
+  if (audio.ready && audio.ctx.state !== 'running') setTimeout(() => { if (running && !paused && audio.ctx.state !== 'running') message('For sound, click the page or press any key once', 12); }, 800);
   botDiag.attach(scene, world);
   running = true; paused = false;
   lastT = performance.now();
@@ -342,7 +348,13 @@ function quitToMenu() {
   saveAdaptive(); adaptive = null; showLevel(); tuner.close(); setup.close(); botDiag.detach(); running = false; clearCars(); world = null; $('hud').classList.add('hidden'); $('pause').classList.add('hidden');
   $('menu').classList.remove('hidden'); if (audio.ready) audio.suspend();
 }
+const flipUnits = () => { unitsNow = (unitsNow || prefs.units) === 'mph' ? 'kmh' : 'mph'; };
+function pauseLabels() {
+  $('pauseMute').textContent = audio.muted ? 'Sound on' : 'Sound off'; $('pauseUnits').textContent = (unitsNow || prefs.units) === 'mph' ? 'Show km/h' : 'Show mph';
+  $('pauseDiag').textContent = botDiag.on ? 'Close diagnostics' : 'Bot diagnostics'; $('pauseDiag').disabled = !world || !world.drivers.length;
+}
 function setPaused(p) {
+  if (p) pauseLabels();
   paused = p; $('pause').classList.toggle('hidden', !p);
   if (audio.ready) p ? audio.suspend() : audio.resume();
   lastT = performance.now();
@@ -358,6 +370,7 @@ function handleEvents() {
     if (paused || !running) continue;
     // during the grid flight the camera button skips it, and nothing else moves the camera or the car
     if (intro && (e === 'camera' || e.startsWith('cam') || e === 'watch' || e === 'reset')) { if (e !== 'watch' && e !== 'reset') endIntro(); continue; }
+    if (intro && (e === 'up' || e === 'down')) { if (e === 'up' && padNav.active) endIntro(); continue; }
     if (e === 'up') player.shiftUp();
     else if (e === 'down') player.shiftDown();
     else if (e === 'camera' || e.startsWith('cam')) {
@@ -365,20 +378,20 @@ function handleEvents() {
       if (VIEWS.includes(rig.view) && prefs.view !== rig.view) { prefs.view = rig.view; savePrefs(prefs); }
     }
     else if (e === 'reset') recoverPlayer();
-    else if (e === 'hud') { hudOn = !hudOn; $('hud').classList.toggle('hidden', !hudOn || !!intro); }
+    else if (e === 'hud' || (e === 'padright' && !botDiag.on)) { hudOn = !hudOn; $('hud').classList.toggle('hidden', !hudOn || !!intro); }
     else if (e === 'tuner') tuner.toggle();
     else if (e === 'setup') setup.toggle();
     else if (e === 'botdiag') botDiag.toggle();
-    else if (e === 'botprev' || e === 'botnext') botDiag.next(e === 'botnext' ? 1 : -1);
+    else if (e === 'botprev' || e === 'botnext' || (botDiag.on && (e === 'padleft' || e === 'padright'))) botDiag.next(e === 'botnext' || e === 'padright' ? 1 : -1);
     else if (e === 'mute') { audio.setMuted(!audio.muted); message(audio.muted ? 'Sound off' : 'Sound on', 1.2); }
-    else if (e === 'units') { unitsNow = (unitsNow || prefs.units) === 'mph' ? 'kmh' : 'mph'; }   // U: until the page is closed (the menu choice is the saved one)
+    else if (e === 'units') flipUnits();   // U: until the page is closed (the menu choice is the saved one)
     else if (e === 'watch') {
       // V: hand the camera to the next car in race order (back to yours after the last)
       const st = world.standings(), cur = watch || player, nxt = st[(st.indexOf(cur) + 1) % st.length];
       watch = nxt === player ? null : nxt; rig.chasePos = null;
-      message(watch ? `Watching ${watch.name} · P${st.indexOf(watch) + 1}  (V next)` : 'Back in your car', 2);
+      message(watch ? `Watching ${watch.name} · P${st.indexOf(watch) + 1}  (${padNav.active ? 'D-pad up' : 'V'} next)` : 'Back in your car', 2);
     }
-    else if (e === 'mirrors') { if (mirrorRT) { mirrorRT._off = !mirrorRT._off; } }
+    else if (e === 'mirrors' || e === 'padleft') { if (mirrorRT) { mirrorRT._off = !mirrorRT._off; } }
   }
 }
 function recoverPlayer() {
@@ -411,10 +424,11 @@ function updateHUD(dt) {
     if (world.raceState === 'countdown') {
       const r = world.raceClock;
       setText('msg', r > 4 ? 'Hold it at 8,000 rpm…' : r > 1.2 ? 'Union flag raised' : 'Flag poised…');
-    } else if (!c.engine.running) setText('msg', 'Stalled — hold I for the starter');
+    } else if (!c.engine.running) setText('msg', padNav.active ? 'Stalled — hold D-pad down for the starter' : 'Stalled — hold I for the starter');
     else setText('msg', '');
   }
   if (hudAcc < 0.1) return; hudAcc = 0;
+  setText('help', padNav.active ? 'Y camera · right stick look · D-pad ▲ watch other cars · ◀ mirrors · ▶ HUD · View recover · Menu pause, sound, car setup' : 'C camera · V watch other cars · B mirrors · R recover · N sound · G car setup · J bot diagnostics · Esc pause');
   const wh = c.wheels; const tyreEls = $('tyres').children;
   const order = [0, 1, 2, 3];
   for (let i = 0; i < 4; i++) {
@@ -603,6 +617,7 @@ function loop(now) {
     ctl.brake = Math.max(ctl.brake, 0.3);
     if (prefs.aTC && player.rpm > 8000) ctl.throttle = Math.min(ctl.throttle, 0.05); // assisted: hold the revs for the drop
   }
+  if (intro) setText('introCap', padNav.active ? 'The grid · press A to skip' : 'The grid · click, C or Enter to skip');
   if (intro) world.raceClock = 9;   // the engines run and can be revved, but the countdown waits for the camera
   if (!photo.freeze) { world.advance(dt); if (adaptive) adaptive.update(dt); if (skids) skids.update(world.cars); if (smoke) smoke.update(dt, world.cars, camera, renderer); if (debris) { const t0 = performance.now(); debris.update(dt, world.cars, camera, renderer); debrisMs += (performance.now() - t0 - debrisMs) * 0.05; } if (propsFx && propsFx.bales) propsFx.bales.update(dt, world.cars, debris); if (oilSmoke) { failureSmoke(dt); oilSmoke.update(dt, NO_CARS, camera, renderer); } }
   // events
@@ -692,5 +707,18 @@ function guard(what, fn) {
 }
 
 buildMenu();
+// the same screens, with a controller (ui/padnav.js), topmost first
+const tab = (d) => { const on = $('tRace').getAttribute('aria-selected') === 'true'; if (on === d > 0) $(on ? 'tOptions' : 'tRace').click(); };
+const padScreens = [
+  { id: 'laps', el: $('lapsBox'), first: () => $('lapsBox').querySelector('.close'), back: () => lapTimes.close(), backName: 'Close', tabName: 'Car',
+    tabs: (d) => { const b = [...$('lapsBox').querySelectorAll('.tabs button')], i = b.findIndex((x) => x.classList.contains('on')); b[(i + d + b.length) % b.length].click(); } },
+  { id: 'pause', el: $('pause'), first: () => $('resume'), back: () => setPaused(false), backName: 'Resume', start: () => setPaused(false) },
+  { id: 'menu', el: $('menu'), first: () => $('start'), back: () => tab(-1), tabs: tab, start: () => $('start').click(), startName: 'Start' },
+  { id: 'results', el: $('results'), first: () => $('resAgain'), live: true },
+  { id: 'tuner', el: tuner.el, live: true, back: () => tuner.close(), backName: 'Close', first: () => tuner.el.querySelector('.tabs .on') },
+  { id: 'setup', el: setup.el, live: true, back: () => setup.close(), backName: 'Close', first: () => setup.el.querySelector('.list h3') },
+  { id: 'diag', el: $('bdPanel'), live: true, back: () => botDiag.close(), backName: 'Close', first: () => $('bdSel') },
+];
+const padNav = buildPadNav(input, () => ($('loading').classList.contains('hidden') ? padScreens : []));
 // expose for debugging / automated checks
-window.__gridline = { get intro() { return intro; }, get world() { return world; }, get player() { return player; }, get rig() { return rig; }, get frameMs() { return frameMs; }, get renderer() { return renderer; }, get camera() { return camera; }, get scene() { return scene; }, get audioWorklet() { return audio.worklet; }, get audio() { return audio; }, photo, get visuals() { return visuals; }, get debris() { return debris; }, get oilSmoke() { return oilSmoke; }, get bales() { return propsFx && propsFx.bales; }, get starter() { return starter; }, get debrisMs() { return debrisMs; } };
+window.__gridline = { padNav, input,  get intro() { return intro; }, get world() { return world; }, get player() { return player; }, get rig() { return rig; }, get frameMs() { return frameMs; }, get renderer() { return renderer; }, get camera() { return camera; }, get scene() { return scene; }, get audioWorklet() { return audio.worklet; }, get audio() { return audio; }, photo, get visuals() { return visuals; }, get debris() { return debris; }, get oilSmoke() { return oilSmoke; }, get bales() { return propsFx && propsFx.bales; }, get starter() { return starter; }, get debrisMs() { return debrisMs; } };

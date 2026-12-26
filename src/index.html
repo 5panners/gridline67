@@ -120,7 +120,9 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
 #standings .hb b{display:block;height:100%;border-radius:3px}
 #help{position:absolute;left:16px;bottom:16px;font:500 13px "Josefin Sans";opacity:.75;background:#0007;padding:6px 10px;max-width:calc(50vw - 215px);line-height:1.5}
 #pause{position:fixed;inset:0;background:#0b2a1acc;display:grid;place-items:center;z-index:10}
-#pause .box{background:var(--green);padding:28px;display:flex;flex-direction:column;gap:12px;min-width:280px;border-top:6px solid var(--red)}
+#pause .box{background:var(--green);padding:22px 26px;display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(560px,94vw);max-height:96vh;overflow:auto;border-top:6px solid var(--red)}
+#pause .box>:first-child,#resume,.plevel{grid-column:1/-1}
+#pause .go{font-size:17px;padding:8px 12px;min-height:44px}@media(max-width:480px){#pause .go{font-size:15px}}
 #results{position:fixed;inset:0;display:grid;place-items:center;z-index:11;pointer-events:none}
 #results .box{pointer-events:auto;box-shadow:0 6px 30px #0004}
 #results .box{background:color-mix(in srgb,var(--cream) 40%,transparent);color:var(--ink);padding:28px;min-width:min(460px,92vw)}
@@ -195,8 +197,17 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
         <kbd>I</kbd><span>Starter motor (after a stall)</span><kbd>R</kbd><span>Marshals recover the car</span>
         <kbd>H</kbd><span>HUD</span><kbd>M</kbd><span>Mute</span><kbd>Esc</kbd><span>Pause</span>
       </div>
-      <p class="label" style="margin-top:12px">Gamepad: left stick, RT/LT, A/RB up, X/LB down. Wheel: press a button below, then move that control.</p>
-      <div class="row"><button class="small" data-learn="steer">Steering</button><button class="small" data-learn="throttle">Throttle</button><button class="small" data-learn="brake">Brake</button><button class="small" data-learn="clutch">Clutch</button><button class="small" data-learn="up">Shift up</button><button class="small" data-learn="down">Shift down</button></div>
+      <p class="label" style="margin-top:16px">Controller (Xbox names)</p>
+      <div class="keys">
+        <kbd>Left stick</kbd><span>Steer</span><kbd>RT · LT</kbd><span>Throttle · brake</span>
+        <kbd>RB or A</kbd><span>Shift up</span><kbd>LB or X</kbd><span>Shift down</span><kbd>B</kbd><span>Clutch</span>
+        <kbd>Y</kbd><span>Next camera</span><kbd>Right stick</kbd><span>Look left, right · down or click: behind</span>
+        <kbd>D-pad ▲</kbd><span>Watch the next car</span><kbd>D-pad ▼</kbd><span>Starter motor, hold (after a stall)</span>
+        <kbd>D-pad ◀ ▶</kbd><span>Mirrors · HUD (with bot diagnostics: previous, next bot)</span>
+        <kbd>View</kbd><span>Marshals recover the car</span><kbd>Menu</kbd><span>Pause: sound, car setup, diagnostics, units</span>
+      </div>
+      <p class="label" style="margin-top:16px">Wheel, or your own buttons: press one below, then move that control</p>
+      <div class="row"><button class="small" data-learn="steer">Steering</button><button class="small" data-learn="throttle">Throttle</button><button class="small" data-learn="brake">Brake</button><button class="small" data-learn="clutch">Clutch</button><button class="small" data-learn="up">Shift up</button><button class="small" data-learn="down">Shift down</button><button class="small" id="padDefaults">Default controls</button></div>
       <label style="font-size:14px;display:flex;gap:8px;align-items:center;margin-top:8px">Wheel rotation used<select id="wheelRange"><option value="1">Full</option><option value="1.5">Quick (×1.5)</option><option value="2">Very quick (×2)</option></select></label>
       <div id="learnMsg"></div>
     </details>
@@ -206,16 +217,16 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
   </div>
 </div>
 <div id="loading" class="hidden"><div style="text-align:center"><div id="loadTitle" style="font:700 28px Oswald">Building the circuit…</div><div id="loadTxt" style="opacity:.8;margin-top:6px">Surveying the airfield</div><div class="bar"><i id="loadBar"></i></div></div></div>
-<div id="introCap" class="hidden">The grid · click, C or Enter to skip</div>
+<div id="introCap" class="hidden"></div>
 <div id="hud" class="hidden">
   <div id="board"></div>
   <div id="standings" class="hidden"><div id="standRows"></div><div id="notes"></div></div>
   <div id="starterCam" class="hidden"><span id="starterCap"></span></div>
   <div id="inst"><div><small>GEAR</small><div class="g" id="gear">N</div></div><div><small id="unitL">MPH</small><div class="v" id="spd">0</div><div id="rpmbar"><i id="rpmI"></i></div><small id="rpmT">0 rpm</small></div><div><small>TYRES</small><div id="tyres"><b></b><b></b><b></b><b></b></div></div></div>
   <div id="msg"></div>
-  <div id="help">C camera · V watch other cars · B mirrors · R recover · N sound · G car setup · J bot diagnostics · Esc pause</div>
+  <div id="help"></div>
 </div>
-<div id="pause" class="hidden"><div class="box"><div style="font:700 28px Oswald;text-transform:uppercase">Paused</div><button class="go" id="resume">Resume</button><label class="plevel">Bot drivers<select id="pauseLevel"></select></label><button class="go alt" id="pauseTuner">Engine sound tuner</button><button class="go alt" id="pauseMix">Audio levels</button><button class="go alt" id="pauseSetup">Car setup</button><button class="go alt" id="pauseLaps">Lap times</button><button class="go alt" id="restart">Restart session</button><button class="go alt" id="quit">Back to programme</button></div></div>
+<div id="pause" class="hidden"><div class="box"><div style="font:700 28px Oswald;text-transform:uppercase">Paused</div><button class="go" id="resume">Resume</button><label class="plevel">Bot drivers<select id="pauseLevel"></select></label><button class="go alt" id="pauseTuner">Engine sound tuner</button><button class="go alt" id="pauseMix">Audio levels</button><button class="go alt" id="pauseSetup">Car setup</button><button class="go alt" id="pauseLaps">Lap times</button><button class="go alt" id="pauseDiag">Bot diagnostics</button><button class="go alt" id="pauseMute">Sound off</button><button class="go alt" id="pauseUnits">Show km/h</button><button class="go alt" id="restart">Restart session</button><button class="go alt" id="quit">Back to programme</button></div></div>
 <div id="results" class="hidden"><div class="box"><div style="font:700 28px Oswald;text-transform:uppercase;margin-bottom:10px">Provisional result</div><table id="resTable"></table><div class="row" style="margin-top:16px"><button class="go" id="resAgain">Race again</button><button class="go alt" id="resMenu">Programme</button></div></div></div>
 <div id="buildNo">__BUILD__</div>
 <script>/*__BUNDLE__*/</script>

@@ -70,7 +70,8 @@ export class AudioSystem {
     // 'balanced' rather than 'interactive': a slightly bigger output buffer (a few ms more latency) so a busy frame or
     // a hiccup on the audio thread doesn't run it dry, which is heard as the sound cutting out
     const ctx = this.ctx = new AC({ latencyHint: 'balanced' });
-    if (ctx.state !== 'running') await ctx.resume().catch(() => {});
+    // a controller button isn't a "click" to every browser: resume() may then wait for ever, so the game doesn't wait for it
+    if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 300))]);
     // if the browser stops the audio while we want it running (device change, another app or tab taking the output,
     // the OS interrupting it), start it again; when that needs a user gesture, the next click or key does it
     this.wantRun = true;
