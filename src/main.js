@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Track } from './sim/track.js';
 import { World } from './sim/world.js';
+import { BOT_LEVELS, levelOf, botSettings, AdaptiveField } from './sim/levels.js';
 import { ERAS, RIVALS, CARS } from './data/eras.js';
 import { buildSky, buildGround, buildHorizon } from './render/environment.js';
 import { buildTrack } from './render/trackmesh.js';
@@ -46,7 +47,7 @@ let era = ERAS[0], event = era.events[0];
 const lapTimes = buildLapTimes({ track: event.track, cars: CARS });
 let lapRecovered = false;   // R used on the current lap: the lap is saved but can't be a personal best
 let intro = null;   // the camera's flight down the grid before a race (render/gridpan.js)
-const prefs = Object.assign({ event: 'gb1967', car: 'lotus49', mode: 'practice', ai: '7', laps: '3', quality: 'high', units: 'mph', fuel: 60, aClutch: true, aBlip: true, aSteer: true, steerCalm: '1', failRate: '0.1', aDamage: true, aTC: true, aGears: true, aRes: true, wheelRange: '1' }, loadPrefs());
+const prefs = Object.assign({ event: 'gb1967', level: 'medium', car: 'lotus49', mode: 'practice', ai: '7', laps: '3', quality: 'high', units: 'mph', fuel: 60, aClutch: true, aBlip: true, aSteer: true, steerCalm: '1', failRate: '0.1', aDamage: true, aTC: true, aGears: true, aRes: true, wheelRange: '1' }, loadPrefs());
 // guess a sensible default for low-power or small screens the first time
 if (loadPrefs().aSteer === false && loadPrefs().steerCalm == null) prefs.steerCalm = '0';   // the old on/off assist was switched off
 if (!prefs.unitsV2) { prefs.units = 'mph'; prefs.unitsV2 = true; }   // a km/h saved by a stray U press: back to mph once
@@ -73,6 +74,7 @@ function buildMenu() {
     for (const b of picks) { const on = b.dataset.car === id; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); }
     const t = CAR_TEXT[id];
     $('lede').textContent = event.lede + t.lede; $('posterNo').textContent = t.no;
+    if (prefs.level && $('levels').children.length) showLevel();
     const h = heroFor(id); if (h && hero.src !== h) hero.src = h;
   };
   picks.forEach((b, i) => {
@@ -111,6 +113,21 @@ function buildMenu() {
     input.startLearn(b.dataset.learn, (ok, info) => { $('learnMsg').textContent = ok ? `Mapped ${b.dataset.learn}${info ? ' → ' + info : ''}.` : 'No controller movement detected — connect a wheel or pad and try again.'; });
     const tick = () => { if (input.learning) { input.poll(0.016, 0, {}); requestAnimationFrame(tick); } }; tick();
   });
+  // tabs
+  const tabs = [['tRace', 'tabRace'], ['tOptions', 'tabOptions']], openTab = (k, focus) => { tabs.forEach(([t, p], i) => { $(t).setAttribute('aria-selected', i === k); $(t).tabIndex = i === k ? 0 : -1; $(p).classList.toggle('hidden', i !== k); }); $('menu').scrollTop = 0; if (focus) $(tabs[k][0]).focus(); };
+  tabs.forEach(([t], i) => { $(t).addEventListener('click', () => openTab(i)); $(t).addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); openTab(1 - i, true); } }); });
+  $('toOptions').addEventListener('click', () => openTab(1, true));
+  // bot drivers
+  BOT_LEVELS.forEach((l, i) => {
+    const b = document.createElement('button'); b.className = 'level'; b.type = 'button'; b.dataset.level = l.id; b.setAttribute('role', 'radio');
+    b.innerHTML = `<b>${l.name}</b><em>${l.who}</em><span>${l.text}</span>`; $('levels').appendChild(b);
+    b.addEventListener('click', () => applyLevel(l.id));
+    b.addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); applyLevel(BOT_LEVELS[(i + d + BOT_LEVELS.length) % BOT_LEVELS.length].id); $('levels').querySelector('[aria-checked=true]').focus(); });
+    $('pauseLevel').add(new Option(`${l.name} (${l.who.toLowerCase()})`, l.id));
+  });
+  $('pauseLevel').addEventListener('change', (e) => applyLevel(e.target.value));
+  $('adaptReset').addEventListener('click', () => { if (prefs.adapt) delete prefs.adapt[adaptKey()]; savePrefs(prefs); showLevel(); });
+  prefs.level = levelOf(prefs.level).id; showLevel();
   $('wheelRange').addEventListener('change', () => { input.map.steerRange = parseFloat($('wheelRange').value); input.save(); });
   $('start').addEventListener('click', startClicked);
   $('resume').addEventListener('click', () => setPaused(false));
@@ -123,6 +140,14 @@ function buildMenu() {
   $('quit').addEventListener('click', quitToMenu);
   $('resAgain').addEventListener('click', () => { $('results').classList.add('hidden'); startSession(); });
   $('resMenu').addEventListener('click', () => { $('results').classList.add('hidden'); quitToMenu(); });
+}
+// the chosen bot level, wherever it is shown
+function showLevel() {
+  const l = levelOf(prefs.level), a = (prefs.adapt || {})[event.id + '|' + prefs.car], t = a && a.lap ? `${Math.floor(a.lap / 60)}:${(a.lap % 60).toFixed(1).padStart(4, '0')}` : null;
+  for (const b of $('levels').children) { const on = b.dataset.level === l.id; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; }
+  $('botNow').textContent = l.name; $('botNowT').textContent = l.id === 'adaptive' && t ? ` · set for your ${t} laps` : ` · ${l.who.toLowerCase()}`; $('pauseLevel').value = l.id;
+  $('adaptBox').classList.toggle('hidden', l.id !== 'adaptive'); $('adaptReset').classList.toggle('hidden', !a);
+  $('adaptTxt').textContent = t ? `In this car at ${event.place}, the field is set for laps of about ${t}.` : `No pace learned yet in this car at ${event.place}. The field starts from your best saved lap, or a cautious guess, and settles within a lap or two.`;
 }
 function readMenu() {
   for (const k of ['car', 'mode', 'ai', 'laps', 'quality', 'units', 'wheelRange', 'steerCalm', 'failRate']) prefs[k] = $(k).value; unitsNow = null;
@@ -213,8 +238,24 @@ function clearCars() {
   if (audio.ready) { for (const v of audio.voices.values()) { try { v.node.disconnect(); v.g.disconnect(); if (v.rec) { v.rec.stop(); v.rec.disconnect(); } } catch {} } audio.voices.clear(); }
 }
 
+// adaptive bots: what the field has learned about your pace is kept for each car on each circuit
+let adaptive = null;
+const adaptKey = () => event.id + '|' + prefs.car;
+function startAdaptive() {
+  adaptive = null; if (prefs.level !== 'adaptive' || !world.drivers.length) return;
+  const b = lapTimes.best(prefs.car);
+  adaptive = new AdaptiveField(world, player, { saved: (prefs.adapt || {})[adaptKey()], start: b, gripMax: event.gripMax });
+}
+function saveAdaptive() { const a = adaptive && adaptive.save(); if (a) { prefs.adapt = { ...prefs.adapt, [adaptKey()]: { ...a, lap: +adaptive.lap.toFixed(1) } }; savePrefs(prefs); } }
+// a level picked while paused takes effect at once, on the track
+function applyLevel(id) {
+  saveAdaptive(); prefs.level = levelOf(id).id; savePrefs(prefs); showLevel(); if (!world) return;
+  world.drivers.forEach((d, i) => { const o = botSettings(event, prefs.level, i), v = { skill: o.skill, gripUse: o.gripUse, aggression: o.aggression }; Object.assign(d.base, v); d.setParams(v); });
+  startAdaptive();
+}
+
 function startSession() {
-  setup.close(); watch = null; lapRecovered = false;
+  saveAdaptive(); setup.close(); watch = null; lapRecovered = false;
   // nothing carries over from the last session: driver aids, timers, held controls, the HUD's cached text
   tcK = 1; autoShiftT = 0; lastAutoDir = 0; flipT = 0; hudAcc = 0; msgUntil = 0;
   input.reset(); for (const k in hudCache) delete hudCache[k];
@@ -226,8 +267,7 @@ function startSession() {
   const def = setupDef(geared(CARS[prefs.car] || event.car)), L = track.length, rivalDef = (r) => geared(CARS[r.car] || event.car);
   audio.setTuneCar(def);
   const assists = { autoClutch: prefs.aClutch, autoBlip: prefs.aBlip };
-  const [sk0, sk1] = event.skill || [0.95, 0.995];
-  const mkAI = (i) => ({ skill: sk0 + (sk1 - sk0) * ((i * 7919) % 10) / 10, trim: event.aiTrim, lineBias: ((i * 37) % 9 - 4) * 0.18, aggression: 0.4 + ((i * 13) % 5) * 0.1, ...event.ai, ...(event.ai ? { lineBias: ((i * 37) % 9 - 4) * 0.07 } : {}) });
+  const mkAI = (i) => botSettings(event, prefs.level, i);
   if (race) {
     // grid: rows of three, spaced out to keep the start clean. Player starts mid-grid.
     const total = nAI + 1, slots = [];
@@ -251,6 +291,7 @@ function startSession() {
     }
   }
   player.assists.autoClutch = prefs.aClutch; player.assists.autoBlip = prefs.aBlip;
+  startAdaptive();
   // visuals
   for (const c of world.cars) {
     const vis = buildCar(c, c.livery, { lod: c === player ? 0 : 1 });
@@ -286,7 +327,7 @@ $('gl').addEventListener('pointerdown', () => { if (intro && !paused) endIntro()
 
 function quitToMenu() {
   intro = null; $('introCap').classList.add('hidden');
-  tuner.close(); setup.close(); botDiag.detach(); running = false; clearCars(); world = null; $('hud').classList.add('hidden'); $('pause').classList.add('hidden');
+  saveAdaptive(); adaptive = null; showLevel(); tuner.close(); setup.close(); botDiag.detach(); running = false; clearCars(); world = null; $('hud').classList.add('hidden'); $('pause').classList.add('hidden');
   $('menu').classList.remove('hidden'); if (audio.ready) audio.suspend();
 }
 function setPaused(p) {
@@ -550,7 +591,7 @@ function loop(now) {
     if (prefs.aTC && player.rpm > 8000) ctl.throttle = Math.min(ctl.throttle, 0.05); // assisted: hold the revs for the drop
   }
   if (intro) world.raceClock = 9;   // the engines run and can be revved, but the countdown waits for the camera
-  if (!photo.freeze) { world.advance(dt); if (skids) skids.update(world.cars); if (smoke) smoke.update(dt, world.cars, camera, renderer); if (debris) { const t0 = performance.now(); debris.update(dt, world.cars, camera, renderer); debrisMs += (performance.now() - t0 - debrisMs) * 0.05; } if (propsFx && propsFx.bales) propsFx.bales.update(dt, world.cars, debris); if (oilSmoke) { failureSmoke(dt); oilSmoke.update(dt, NO_CARS, camera, renderer); } }
+  if (!photo.freeze) { world.advance(dt); if (adaptive) adaptive.update(dt); if (skids) skids.update(world.cars); if (smoke) smoke.update(dt, world.cars, camera, renderer); if (debris) { const t0 = performance.now(); debris.update(dt, world.cars, camera, renderer); debrisMs += (performance.now() - t0 - debrisMs) * 0.05; } if (propsFx && propsFx.bales) propsFx.bales.update(dt, world.cars, debris); if (oilSmoke) { failureSmoke(dt); oilSmoke.update(dt, NO_CARS, camera, renderer); } }
   // events
   for (const ev of world.events) {
     if (ev.type === 'start') { message('GO!', 1.5); if (audio.ready) audio.announce(); startedAt = simTime; }
@@ -561,7 +602,7 @@ function loop(now) {
       if (world.mode === 'race' && T.laps.length === 1) flags.push('start');
       if (lapRecovered) flags.push('rec');
       const r = lapTimes.record(player.def.id, { t: ev.time, s: T.sectors.slice(0, 3), mode: world.mode, flags });
-      lapRecovered = false;
+      lapRecovered = false; saveAdaptive();
       if (r.pb) message(r.prev ? `New personal best ${fmt(ev.time)} (−${(r.prev.t - ev.time).toFixed(2)}s)` : `First saved lap ${fmt(ev.time)}`, 3.5);
       else if (world.mode === 'race' && T.lap === world.raceLaps) message('Last lap', 2);
     }

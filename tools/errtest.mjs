@@ -1,10 +1,10 @@
 // Bot mistakes in a race at Silverwood, with exactly the drivers the game puts on the grid: trips off the road, spins,
 // stops, contacts and pace.  node errtest.mjs <cars> <laps> <seed> [json: ai overrides]
-import { ERAS, CARS, RIVALS } from '../src/data/eras.js'; import { Track } from '../src/sim/track.js'; import { World } from '../src/sim/world.js';
+import { ERAS, CARS, RIVALS } from '../src/data/eras.js'; import { Track } from '../src/sim/track.js'; import { World } from '../src/sim/world.js'; import { botSettings } from '../src/sim/levels.js';
 const [n, laps, seed] = process.argv.slice(2, 5).map(Number), over = JSON.parse(process.argv[5] || '{}'), id = process.env.EVENT || 'gb1967';
 let sd = seed; /* the seed also shuffles who starts where */ Math.random = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
 const ev = ERAS[0].events.find((e) => e.id === id), T = new Track(ev.track), L = T.length, geared = (d) => (ev.track.gearing ? { ...d, gearbox: { ...d.gearbox, ...ev.track.gearing[d.id] } } : d);
-const sh = process.env.GAME ? 0 : seed * 7; const mkAI = (i0, i = i0 + sh) => ({ skill: (ev.skill || [0.95, 0.995])[0] + ((ev.skill || [0.95, 0.995])[1] - (ev.skill || [0.95, 0.995])[0]) * ((i * 7919) % 10) / 10, trim: ev.aiTrim, lineBias: ((i * 37) % 9 - 4) * 0.07, aggression: 0.4 + ((i * 13) % 5) * 0.1, ...ev.ai, ...over });
+const sh = process.env.GAME ? 0 : seed * 7; const mkAI = (i0, i = i0 + sh) => ({ ...botSettings(ev, process.env.LEVEL || 'medium', i), ...over });
 const w = new World(T, { mode: 'race', laps }); for (let i = 0; i < n; i++) { const r = RIVALS[(i + sh) % RIVALS.length], c = w.addCar(geared(CARS[r.car] || ev.car), { ai: mkAI(i), fuel: 60, name: r.name, damage: false }), g = T.gridSlot(i); c.place(g.s, g.t, 0); c.gear = c.targetGear = 2; }
 w.raceState = 'countdown'; w.raceClock = 3;
 const near = (s) => { let b = '', d = 1e9; for (const c of T.corners) { const m = Math.abs(((s - (c.s0 + c.s1) / 2 + 1.5 * L) % L) - L / 2); if (m < d) { d = m; b = c.name; } } return b; };

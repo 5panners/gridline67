@@ -58,9 +58,12 @@ export class AIDriver {
   }
   resetLearning() { this.trim.fill(1); }
 
-  buildProfile() {
+  buildProfile() { this.vProf = this.profile(this.p.gripUse); }
+
+  /** speed plan for the whole lap at a given share of the tyres' grip */
+  profile(gripUse) {
     const tr = this.track, L = tr.line, m = L.m, car = this.car, d = car.def;
-    const P = this.p, M = car.totalMass, mu = d.tyres.model.muy * P.gripUse * this.skill;
+    const P = this.p, M = car.totalMass, mu = d.tyres.model.muy * gripUse * this.skill;
     const rho = 1.18, cd = d.aero.CdA;
     const Pmax = 296000 * d.gearbox.efficiency; // ~ peak power at wheels
     const v = new Float64Array(m), hill = tr.hills ? tr.hills() : null;
@@ -90,7 +93,6 @@ export class AIDriver {
         v[n] = Math.min(v[n], Math.sqrt(vi * vi + 2 * a * ds));
       }
     }
-    this.vProf = v;
     if (!this.trim) {
       // learned per-section confidence (20 m bins); can be seeded from pre-trained data
       const nb = Math.ceil(tr.length / 20);
@@ -98,6 +100,14 @@ export class AIDriver {
       const seed = this.seedTrim;
       if (seed && seed.length === nb) this.trim.set(seed);
     }
+    return v;
+  }
+
+  /** seconds the plan takes over each of n equal parts of the lap (sim/levels.js) */
+  planTimes(v, n) {
+    const L = this.track.line, out = new Float64Array(n), nb = this.trim.length;
+    for (let i = 0; i < L.m; i++) { const s = i * L.st, b = Math.floor(s / 20) % nb; out[Math.min(n - 1, Math.floor(s / this.track.length * n))] += L.st / Math.max(3, v[i] * this.trim[b]); }
+    return out;
   }
 
   // Learn: back off where we ran wide/slid, creep back up where we were tidy
@@ -303,7 +313,7 @@ export class AIDriver {
       let psi = vh - f.h - slope; while (psi > Math.PI) psi -= 2 * Math.PI; while (psi < -Math.PI) psi += 2 * Math.PI;
       const w = clamp(1.6 + 12 / v, 1.1, 2.4), e = clamp(car.t - clamp(here, -lim, lim), -4, 4);
       const kp = tr.lineK(sp) - (1.9 * w / v) * Math.sin(psi) - (w * w / (v * v)) * e;
-      const yawErr = v * clamp(kp, -P.gripUse * 14 / (v * v), P.gripUse * 14 / (v * v)) - yawRate;
+      const yawErr = v * clamp(kp, -Math.max(0.87, P.gripUse) * 14 / (v * v), Math.max(0.87, P.gripUse) * 14 / (v * v)) - yawRate;
       this.usI = clamp((this.usI || 0) * (1 - dt * 0.4) + yawErr * dt * 0.7, -0.05, 0.05);
       const ayd = clamp(kp * v * v / G, -1.15, 1.15), d1 = Math.atan(kp * wb) + 0.03 * ayd * (0.6 + 0.4 * ayd * ayd) + yawErr * 0.12 + this.usI, u = clamp((v - 5) / 5, 0, 1);
       delta = delta * (1 - u) + d1 * u;
@@ -340,6 +350,8 @@ export class AIDriver {
       vt *= 1 + 0.011 * Math.sin((world ? world.time : 0) * this.formW + this.formA) - 0.004;
       if (this.passCar) vt *= 1.025;       // committed: brakes a touch later
     }
+    // off the ideal line on a narrow road, that line's cornering speed is too much
+    if (tr.edge && v > 25 && this.gridT == null) { const e = Math.abs(car.t - tr.lineOffset(s)) - 0.9; if (e > 0) vt *= 1 - 0.035 * Math.min(2.5, e) * clamp((Math.abs(tr.lineK(s + v * 0.6)) + Math.abs(tr.lineK(s))) * 180 - 0.3, 0, 1); }
     if (this.followSpeed !== null) vt = Math.min(vt, this.followSpeed);
     if (world && world.raceState === 'grid') vt = 0;
     const err = vt - v;

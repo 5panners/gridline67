@@ -17,7 +17,7 @@ export const ERAS = [
       laps: 80, place: 'Silverwood', facts: '4.711 km · clockwise · 8 corners · lap record ~1:27', crowd: '120,000 ',
       lede: 'The 2.927-mile airfield circuit, flat-out from Woodcote to Copse, with 120,000 people on the banks. ' },
     { id: 'be1967', name: 'Belgian Grand Prix', date: '18 June 1967', track: spa1967, car: lotus49, cars: [lotus49, ferrari312, bt24], aiTrim: spaTrim,
-      ai: { brakeUse: 0.75, speedLook: 0.2, driveUse: 0.85, gripUse: 0.92 },
+      ai: { brakeUse: 0.75, speedLook: 0.2, driveUse: 0.85, gripUse: 0.92 }, gripMax: 0.95,
       laps: 28, place: 'Francorbois', facts: '14.0 km · clockwise · 175 m high to low · 1967 pole 3:28',
       lede: 'Fourteen kilometres of public road over the Ardennes hills: down to the stream, up through the spruces and flat out between the farmhouses at nearly 190 mph. ' },
   ] },

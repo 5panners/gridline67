@@ -26,6 +26,29 @@ button{font:inherit;cursor:pointer}
 #poster .caption b{font:600 clamp(18px,2vw,26px)/1.1 "Oswald",sans-serif;letter-spacing:.06em;text-transform:uppercase}
 #poster .caption .no{flex:none;width:clamp(52px,5.5vw,72px);aspect-ratio:1;border-radius:50%;background:var(--cream);color:var(--ink);display:grid;place-items:center;font:700 clamp(30px,3.4vw,44px) "Oswald",sans-serif;box-shadow:0 0 0 4px var(--green2),0 0 0 6px var(--cream)}
 #panel{padding:clamp(20px,4vw,48px);display:flex;flex-direction:column;gap:18px;background:var(--green);max-width:720px}
+#panel section{display:flex;flex-direction:column;gap:18px}
+.tabs[role=tablist]{display:flex;gap:4px;border-bottom:2px solid rgba(241,233,210,.25)}
+.tabs[role=tablist] button{background:none;border:0;color:var(--cream);opacity:.65;font:700 19px "Oswald",sans-serif;text-transform:uppercase;letter-spacing:.05em;padding:8px 16px 10px;margin-bottom:-2px;border-bottom:4px solid transparent;min-height:44px}
+.tabs[role=tablist] button:hover{opacity:1}
+.tabs[role=tablist] button[aria-selected=true]{opacity:1;border-color:var(--gold)}
+.tabs[role=tablist] button:focus-visible,.link:focus-visible,.level:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.levels{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.level{display:flex;flex-direction:column;gap:3px;text-align:left;padding:11px 14px 12px;border:2px solid rgba(241,233,210,.35);background:var(--green2);color:var(--cream);border-radius:3px;font:inherit;transition:border-color .15s}
+.level b{font:700 19px/1.1 "Oswald",sans-serif;text-transform:uppercase;letter-spacing:.02em}
+.level em{font-style:normal;font-size:13px;color:var(--gold)}
+.level span{font-size:13px;line-height:1.35;opacity:.85}
+.level:hover{border-color:var(--cream)}
+.level[aria-checked=true]{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
+.adapt{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:10px;padding:10px 14px;background:var(--green2);border-left:4px solid var(--gold);font-size:14px}
+.adapt .small{flex:none}
+.opts.three{grid-template-columns:repeat(3,1fr)}
+.botline{margin:0;font-size:15px}
+.botline b{color:var(--gold)}
+.link{background:none;border:0;padding:4px 0;margin-left:10px;color:var(--cream);text-decoration:underline;text-underline-offset:3px}
+.startbar{position:sticky;bottom:0;margin:auto calc(-1*clamp(20px,4vw,48px)) calc(-1*clamp(20px,4vw,48px));padding:14px clamp(20px,4vw,48px);background:var(--green);border-top:1px solid rgba(241,233,210,.2);z-index:2}
+#note{font-size:14px;opacity:.75}
+.plevel{display:flex;flex-direction:column;gap:4px;font-size:14px}
+@media(max-width:560px){.levels,.opts.three{grid-template-columns:1fr}#note{display:none}}
 #panel h2{font:700 30px/1.05 "Oswald",sans-serif;margin:0;text-transform:uppercase;letter-spacing:.02em}
 #panel .lede{opacity:.85;margin:0;max-width:56ch}
 .label{font-weight:700;font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin:0 0 6px}
@@ -127,6 +150,8 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
     <div class="caption"><span class="no" id="posterNo">5</span><div><b id="posterEvent">British Grand Prix</b><br><span id="posterWhere">Silverwood · 15 July 1967 · 80 laps</span></div></div>
   </div>
   <div id="panel">
+    <div class="tabs" role="tablist" aria-label="Menu"><button role="tab" id="tRace" aria-controls="tabRace" aria-selected="true">Race</button><button role="tab" id="tOptions" aria-controls="tabOptions" aria-selected="false" tabindex="-1">Options</button></div>
+    <section id="tabRace" role="tabpanel" aria-labelledby="tRace">
     <h2 id="evTitle">British Grand Prix · Silverwood 1967</h2>
     <p class="lede" id="lede">The 2.927-mile airfield circuit, flat-out from Woodcote to Copse, with 120,000 people on the banks. A Kentblock V8 behind your shoulders and cross-ply tyres that warn you before they let go.</p>
     <div><p class="label" id="carLabel">Your car</p><div class="cars" id="cars" role="radiogroup" aria-labelledby="carLabel">
@@ -135,23 +160,33 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
       <button class="carpick" role="radio" aria-checked="false" data-car="bt24"><img src="__ASSET_thumb-bt24.jpg__" alt=""><span class="t"><b>Brabant BT24</b><span>Ripley V8 · ~335 bhp · 517 kg</span><em>Small and forgiving — pulls from low down</em></span></button>
     </div><input type="hidden" id="car" value="lotus49"></div>
     <div><p class="label" id="trackLabel">Circuit</p><div class="circuits" id="circuits" role="radiogroup" aria-labelledby="trackLabel"></div></div>
-    <div class="row"><button class="go" id="start">Start engine</button><button class="go alt" id="lapsBtn">Lap times</button><span id="note" style="font-size:14px;opacity:.75">Best with headphones. Runs entirely in your browser.</span></div>
-    <div class="opts">
-      <label>Session<select id="mode"><option value="practice">Practice — hot laps</option><option value="race">Race — standing start</option></select></label>
-      <label>Opponents<select id="ai"><option>0</option><option>3</option><option selected>7</option><option>10</option><option>15</option><option>20</option></select></label>
-      <label>Race laps<select id="laps"><option selected>3</option><option>5</option><option>10</option><option value="full">Full distance</option></select></label>
-      <label>Bot engine failures<select id="failRate"><option value="0">Off</option><option value="0.05">5% per car</option><option value="0.1" selected>10% per car</option><option value="0.2">20% per car (≈1967, full GP)</option><option value="0.35">35% per car</option><option value="0.5">50% per car</option></select></label>
-      <label>Graphics<select id="quality"><option value="low">Low</option><option value="med">Medium</option><option value="high" selected>High</option></select></label>
-      <label>Units<select id="units"><option value="mph">mph (period)</option><option value="kmh">km/h</option></select></label>
-      <label>Fuel load (litres)<input id="fuel" type="number" min="10" max="182" value="60"></label>
-      <label class="chk"><input type="checkbox" id="aGears" checked>Automatic gear changes</label>
-      <label class="chk"><input type="checkbox" id="aClutch" checked>Auto clutch</label>
-      <label class="chk"><input type="checkbox" id="aBlip" checked>Auto blip &amp; lift</label>
-      <label>High-speed steering<select id="steerCalm"><option value="0">Direct (no reduction)</option><option value="0.4">Light</option><option value="0.75">Medium (previous)</option><option value="0.9">Strong</option><option value="1" selected>Very strong</option></select></label>
-      <label class="chk"><input type="checkbox" id="aTC" checked>Traction help</label>
-      <label class="chk" title="Lowers the rendering resolution a step when the frame rate drops below ~55 fps, and raises it again when there is headroom"><input type="checkbox" id="aRes" checked>Adaptive resolution</label>
-      <label class="chk"><input type="checkbox" id="aDamage" checked>Mechanical damage</label>
+    <div class="opts three">
+        <label>Session<select id="mode"><option value="practice">Practice</option><option value="race">Race</option></select></label>
+        <label>Opponents<select id="ai"><option>0</option><option>3</option><option selected>7</option><option>10</option><option>15</option><option>20</option></select></label>
+        <label>Race laps<select id="laps"><option selected>3</option><option>5</option><option>10</option><option value="full">Full distance</option></select></label>
     </div>
+    <p class="botline">Bots: <b id="botNow">Medium</b><span id="botNowT"></span><button class="link" id="toOptions">Change</button></p>
+    </section>
+    <section id="tabOptions" role="tabpanel" aria-labelledby="tOptions" class="hidden">
+    <div><p class="label" id="lvlLabel">Bot drivers</p><div class="levels" id="levels" role="radiogroup" aria-labelledby="lvlLabel"></div>
+      <div class="adapt hidden" id="adaptBox"><span id="adaptTxt"></span><button class="small" id="adaptReset">Forget my pace</button></div></div>
+    <div class="opts">
+        <label>Bot engine failures<select id="failRate"><option value="0">Off</option><option value="0.05">5% per car</option><option value="0.1" selected>10% per car</option><option value="0.2">20% per car (≈1967, full GP)</option><option value="0.35">35% per car</option><option value="0.5">50% per car</option></select></label>
+    </div>
+    <div><p class="label">Driving help</p><div class="opts">
+        <label class="chk"><input type="checkbox" id="aGears" checked>Automatic gear changes</label>
+        <label class="chk"><input type="checkbox" id="aClutch" checked>Auto clutch</label>
+        <label class="chk"><input type="checkbox" id="aBlip" checked>Auto blip &amp; lift</label>
+        <label class="chk"><input type="checkbox" id="aTC" checked>Traction help</label>
+        <label class="chk"><input type="checkbox" id="aDamage" checked>Mechanical damage</label>
+        <label>High-speed steering<select id="steerCalm"><option value="0">Direct (no reduction)</option><option value="0.4">Light</option><option value="0.75">Medium (previous)</option><option value="0.9">Strong</option><option value="1" selected>Very strong</option></select></label>
+        <label>Fuel load (litres)<input id="fuel" type="number" min="10" max="182" value="60"></label>
+    </div></div>
+    <div><p class="label">Picture</p><div class="opts">
+        <label>Graphics<select id="quality"><option value="low">Low</option><option value="med">Medium</option><option value="high" selected>High</option></select></label>
+        <label>Units<select id="units"><option value="mph">mph (period)</option><option value="kmh">km/h</option></select></label>
+        <label class="chk" title="Lowers the rendering resolution a step when the frame rate drops below ~55 fps, and raises it again when there is headroom"><input type="checkbox" id="aRes" checked>Adaptive resolution</label>
+    </div></div>
     <details><summary>Controls &amp; wheel setup</summary>
       <div class="keys">
         <kbd>W / ↑</kbd><span>Throttle</span><kbd>S / ↓</kbd><span>Brake</span><kbd>A D / ← →</kbd><span>Steer</span>
@@ -166,6 +201,8 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
       <div id="learnMsg"></div>
     </details>
     <p style="font-size:12px;opacity:.6;margin:0">Francorbois map data © OpenStreetMap contributors (ODbL), via Overture Maps and the TUM racetrack database. Heights: EU-DEM and Copernicus GLO-30 © European Union / ESA.</p>
+    </section>
+    <div class="row startbar"><button class="go" id="start">Start engine</button><button class="go alt" id="lapsBtn">Lap times</button><span id="note">Best with headphones</span></div>
   </div>
 </div>
 <div id="loading" class="hidden"><div style="text-align:center"><div id="loadTitle" style="font:700 28px Oswald">Building the circuit…</div><div id="loadTxt" style="opacity:.8;margin-top:6px">Surveying the airfield</div><div class="bar"><i id="loadBar"></i></div></div></div>
@@ -178,7 +215,7 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
   <div id="msg"></div>
   <div id="help">C camera · V watch other cars · B mirrors · R recover · N sound · G car setup · J bot diagnostics · Esc pause</div>
 </div>
-<div id="pause" class="hidden"><div class="box"><div style="font:700 28px Oswald;text-transform:uppercase">Paused</div><button class="go" id="resume">Resume</button><button class="go alt" id="pauseTuner">Engine sound tuner</button><button class="go alt" id="pauseMix">Audio levels</button><button class="go alt" id="pauseSetup">Car setup</button><button class="go alt" id="pauseLaps">Lap times</button><button class="go alt" id="restart">Restart session</button><button class="go alt" id="quit">Back to programme</button></div></div>
+<div id="pause" class="hidden"><div class="box"><div style="font:700 28px Oswald;text-transform:uppercase">Paused</div><button class="go" id="resume">Resume</button><label class="plevel">Bot drivers<select id="pauseLevel"></select></label><button class="go alt" id="pauseTuner">Engine sound tuner</button><button class="go alt" id="pauseMix">Audio levels</button><button class="go alt" id="pauseSetup">Car setup</button><button class="go alt" id="pauseLaps">Lap times</button><button class="go alt" id="restart">Restart session</button><button class="go alt" id="quit">Back to programme</button></div></div>
 <div id="results" class="hidden"><div class="box"><div style="font:700 28px Oswald;text-transform:uppercase;margin-bottom:10px">Provisional result</div><table id="resTable"></table><div class="row" style="margin-top:16px"><button class="go" id="resAgain">Race again</button><button class="go alt" id="resMenu">Programme</button></div></div></div>
 <div id="buildNo">__BUILD__</div>
 <script>/*__BUNDLE__*/</script>
